@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { adaptWebDataset, readDaily, readEvents, readGroups, readScenarios, scenarioMethod, type Adapted } from '@/services/contract/adapter';
+import { adaptWebDataset, readAnalysisSets, readDaily, readEvents, readGroups, readScenarios, scenarioMethod, type Adapted } from '@/services/contract/adapter';
 import { rollingPath, CORE_FILES, type ContractLayer, type CoreFiles, valueSpec } from '@/services/contract/types';
 import { decodeValues } from '@/services/contract/values';
 import { expectedByVersion } from '../../scripts/data/lib.mjs';
@@ -18,7 +18,7 @@ import { describe as stats } from '@/utils/stats';
 const home = path.resolve(process.env.PRIVATE_DATA_DIR ?? 'data_private'), root = path.join(home, 'web_dataset'), have = existsSync(path.join(root, 'manifest/layers.json')) && existsSync(path.join(home, 'config/expected.json'));
 if (!have) console.warn('The private dataset is not installed, so nothing was checked');
 type Sample = { id: string; kind: string; lon: number; lat: number; row: number; col: number; value: number | null };
-type Expected = { layers: number; values: number; observations: number; events: number; series: Record<string, number>; research: number; strict: number; zeroValid: number; scenarios: number; quality: Record<string, number>; variables: Record<string, number>; pictureOnlyVariables: string[] };
+type Expected = { roles?: Record<string, number>; primaryOrigins?: Record<string, number>; layers: number; values: number; observations: number; events: number; series: Record<string, number>; research: number; strict: number; zeroValid: number; scenarios: number; quality: Record<string, number>; variables: Record<string, number>; pictureOnlyVariables: string[] };
 
 describe.skipIf(!have)('private dataset', () => {
   const json = (p: string) => (existsSync(path.join(root, p)) ? JSON.parse(readFileSync(path.join(root, p), 'utf8')) : null);
@@ -59,12 +59,43 @@ describe.skipIf(!have)('private dataset', () => {
       const v = view({ series, quality: 'all' }), at = new Map(v.indices!.observations.map((o) => [o.date, o]));
       for (const s of empty.filter((x) => x.series === series)) {
         const o = at.get(s.date); expect([o?.ndvi ?? null, o?.ndmi ?? null, o?.nbr ?? null], s.id).toEqual([null, null, null]);
-        expect(v.manifest.layers.filter((l) => l.entries?.[s.date] && l.group !== 'internal').map((l) => l.id).sort(), s.id).toEqual(['scl', 'valid_mask']);
+        const here = v.manifest.layers.filter((l) => l.entries?.[s.date] && l.group !== 'internal'); expect(here.filter((l) => !l.method).map((l) => l.id).sort(), s.id).toEqual(['scl', 'valid_mask']);
+        // v1.1 has soil loss on such dates only where it was calculated from another export. The package says so, and the indices stay empty.
+        for (const l of here.filter((x) => x.method)) { const e = byId.get(l.entries![s.date].id)!; expect(e.product_origin, e.id).toMatch(/^derived_extension/); expect(e.statistics_basin!.valid_pixel_count, e.id).toBeGreaterThan(0); expect(e.quality_notes, e.id).toBeTruthy(); }
       }
     }
   });
   it('keeps the series apart', () => { const m = new Set(view({ quality: 'all' }).scenes.filter((s) => s.series === 's2_early_april_v1').map((s) => s.id)); for (const d of view({ quality: 'all' }).scenes.filter((s) => s.series === 's2_monthly_v1')) expect(m.has(d.id)).toBe(false); });
   it('has no numeric lookup for picture layers', () => { for (const l of layers) expect(!l.values_url, l.id).toBe(want.pictureOnlyVariables.includes(l.variable)); });
+
+  it('has the delivered roles and origins, and the primary version as default', () => {
+    if (!want.roles) return;
+    const count = (list: ContractLayer[], of: (l: ContractLayer) => unknown) => list.reduce<Record<string, number>>((o, l) => { const v = String(of(l)); o[v] = (o[v] ?? 0) + 1; return o; }, {}), named = layers.filter((l) => l.method);
+    expect(count(named, (l) => l.method!.model_role)).toEqual(want.roles); expect(count(named.filter((l) => l.method!.model_role === 'primary'), (l) => l.product_origin)).toEqual(want.primaryOrigins);
+    const main = a.methods.find((m) => m.id === a.view.method)!; expect(main).toMatchObject({ role: 'primary', source: 'package' }); expect(a.withheld).toEqual([]);
+    // The private configuration does not change which version is shown.
+    expect(adaptWebDataset(files, 'private', {}, null).view.method).toBe(main.id);
+    for (const m of a.methods) for (const l of view({ method: m.id }).manifest.layers.filter((x) => x.method && x.group !== 'internal')) { const of = Object.values(l.entries!).map((e) => byId.get(e.id)!); expect(new Set(of.map((x) => `${x.method?.method_version}|${x.method?.model_role}|${x.series_id}`)).size, l.id).toBe(1); }
+  });
+  it('reproduces the primary series: C from NDVI, A = R × K × LS × C × P', async () => {
+    const all = layers.filter((l) => l.method?.model_role === 'primary' && l.series_id), dates = [...new Set(all.map((l) => l.date!))].sort(); if (!all.length) return;
+    const [K, LS, P] = await Promise.all(['rusle_k', 'rusle_ls', 'rusle_p'].map(grid)), pick = [0, 12, 30, 47, 60, 70, 77, dates.length - 1].map((i) => dates[Math.min(i, dates.length - 1)]);
+    let cells = 0, off = 0;
+    for (const day of new Set(pick)) {
+      const of = (v: string) => all.find((l) => l.date === day && l.variable === v)!, ndvi = layers.find((l) => l.variable === 'NDVI' && l.date === day && l.series_id === 's2_monthly_v1')!, m = of('C').method!;
+      const [C, F, D, N] = await Promise.all([of('C').id, of('A_fixed').id, of('A_dynamic').id, ndvi.id].map(grid)), rf = of('A_fixed').method!.r_value!, rd = of('A_dynamic').method!.r_value!;
+      C.forEach((c, i) => {
+        if (Number.isNaN(c)) return;
+        const e = Math.min(m.c_max!, Math.max(m.c_floor!, Math.exp((-m.alpha! * N[i]) / (m.beta! - N[i])))), base = K[i] * LS[i] * P[i] * c;
+        cells++; for (const [x, y] of [[c, e], [F[i], rf * base], [D[i], rd * base]]) if (!Number.isNaN(x) && !Number.isNaN(y) && Math.abs(x - y) > 1e-4 * Math.max(1, Math.abs(y))) off++;
+      });
+    }
+    console.log(`${cells} cells on ${new Set(pick).size} dates recalculated, ${off} different`); expect(cells).toBeGreaterThan(100000); expect(off).toBe(0);
+  }, 60000);
+  it('keeps the two analysis sets apart', () => {
+    if (!want.roles) return;
+    const s = readAnalysisSets(json('statistics/c_factor_versions.json'))!; expect(s.sets.map((x) => x.id)).toEqual(['fixed', 'dynamic']); expect(s.sets.every((x) => x.pixels !== null)).toBe(true); expect(s.sets[0].pixels).not.toBe(s.sets[1].pixels);
+  });
 
   it('never picks or mixes method versions on its own', () => {
     const primary = a.methods.filter((m) => m.role === 'primary');

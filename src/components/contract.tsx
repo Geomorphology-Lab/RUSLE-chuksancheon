@@ -110,6 +110,8 @@ const FORMULA: Record<string, string> = {
 const SOURCE: Record<string, [string, string]> = {
   imagery: ['Sentinel-2 L2A', 'Sentinel-2 L2A'], vegetation: ['Sentinel-2 L2A', 'Sentinel-2 L2A'], wildfire: ['Sentinel-2 L2A, before and after the fire', 'Sentinel-2 L2A, 산불 전후'], erosion: ['RUSLE factors of the study', '연구 RUSLE 인자'], terrain: ['Terrain and land data of the study', '연구 지형·임상 자료'],
 };
+/** Notes may name a working file of the analysis. Its folder says nothing to a reader. */
+const withoutLocation = (s: string) => s.replace(/(?:[\w.-]+\/){2,}([\w.-]+)/g, '$1');
 const R_TEXT: Record<string, [string, string]> = { fixed844: ['Fixed, long-term mean, AWS 844', '고정, 장기평균, AWS 844'], dynamic844: ['Dynamic, before each image, AWS 844', '변동, 영상 직전 기간, AWS 844'], idw: ['Dynamic, before each image, interpolated between stations', '변동, 영상 직전 기간, 관측소 간 보간'], event: ['Single events, AWS 844', '개별 강우사상, AWS 844'], other: ['See notes', '비고 참조'] };
 /** 'Preceding n days', with n from the package. */
 export const windowText = (f: RFactorFile | null, tx: Tx) => (f?.windowDays ? tx(`Preceding ${f.windowDays} days`, `직전 ${f.windowDays}일`) : tx('Preceding 12 months', '직전 12개월'));
@@ -138,7 +140,7 @@ export function LayerInfo({ layer, date }: { layer: Layer; date: string }) {
         [tx('Processing version', '처리 버전'), String((d.documents['metadata/version.json'] as { pipeline_version?: string } | undefined)?.pipeline_version ?? NONE)], [tx('Layer ID', '레이어 ID'), <span key="id" className="break-all">{e.id}</span>],
       ]} />
       {!numeric && <p className="mt-2 text-[12.5px] text-muted">{tx('Display image only. Pixel values and statistics are not available.', '표시 전용 영상입니다. 픽셀 조회와 통계를 제공하지 않습니다.')}</p>}
-      {e.notes && d.mode === 'private' && <p className="mt-2 text-[12.5px] text-muted">{e.notes}</p>}
+      {e.notes && d.mode === 'private' && <p className="mt-2 break-words text-[12.5px] text-muted">{withoutLocation(e.notes)}</p>}
     </div>
   );
 }
