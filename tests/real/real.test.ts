@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { adaptWebDataset, readDaily, readEvents, readGroups, readScenarios, scenarioMethod, type Adapted } from '@/services/contract/adapter';
 import { rollingPath, CORE_FILES, type ContractLayer, type CoreFiles, valueSpec } from '@/services/contract/types';
 import { decodeValues } from '@/services/contract/values';
+import { expectedByVersion } from '../../scripts/data/lib.mjs';
 import { withoutPaths } from '@/services/providers/webDatasetProvider';
 import type { StudyConfig } from '@/types/data';
 import { cellAt, cellsInPolygon, RasterStore, type Grid } from '@/utils/raster';
@@ -21,7 +22,7 @@ type Expected = { layers: number; values: number; observations: number; events: 
 
 describe.skipIf(!have)('private dataset', () => {
   const json = (p: string) => (existsSync(path.join(root, p)) ? JSON.parse(readFileSync(path.join(root, p), 'utf8')) : null);
-  let files: CoreFiles, layers: ContractLayer[], want: Expected, study: StudyConfig | null, a: Adapted, ref: { samples: Sample[]; polygons: { id: string; ring: [number, number][]; stats: Record<string, number> | null }[] };
+  let version: string, files: CoreFiles, layers: ContractLayer[], want: Expected, study: StudyConfig | null, a: Adapted, ref: { samples: Sample[]; polygons: { id: string; ring: [number, number][]; stats: Record<string, number> | null }[] };
   const grids = new Map<string, Promise<Grid>>(), byId = new Map<string, ContractLayer>();
   const grid = (id: string) => { const l = byId.get(id)!; if (!grids.has(id)) { const b = readFileSync(path.join(root, l.values_url!)); grids.set(id, decodeValues(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, valueSpec(l), a.manifest.grid!)); } return grids.get(id)!; };
   const view = (v = {}) => adaptWebDataset(files, 'private', v, study);
@@ -29,7 +30,8 @@ describe.skipIf(!have)('private dataset', () => {
   beforeAll(() => {
     files = Object.fromEntries(CORE_FILES.map((p) => [p, json(p)])) as CoreFiles; files.rolling = json(rollingPath(files['manifest/dataset.json'])!);
     layers = (files['manifest/layers.json'] as { layers: ContractLayer[] }).layers; for (const l of layers) byId.set(l.id, l);
-    want = JSON.parse(readFileSync(path.join(home, 'config/expected.json'), 'utf8')); const s = path.join(home, 'config/study.json'); study = existsSync(s) ? JSON.parse(readFileSync(s, 'utf8')) : null;
+    want = JSON.parse(readFileSync(path.join(home, 'config/expected.json'), 'utf8')); version = json('manifest/dataset.json').version; want = expectedByVersion(want)[version] as Expected; if (!want) throw new Error(`expected.json has no block for dataset ${version}`);
+    const s = path.join(home, 'config/study.json'); study = existsSync(s) ? JSON.parse(readFileSync(s, 'utf8')) : null;
     a = view();
     const out = path.resolve('work/real/samples.json');
     execFileSync(process.env.PYTHON ?? 'python3', ['-I', 'scripts/data/sample_rasterio.py', root, out], { stdio: 'inherit' });

@@ -1,6 +1,6 @@
 /** Shared by data:import, data:validate, data:publish and the Vite plugins. */
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,6 +20,8 @@ export const FILES = {
 };
 /** The window length of this table is a study parameter, so its name is looked up instead of written here. */
 export const ROLLING = /^meteorology\/rolling_r_\w+\.json$/;
+/** Added in contract v1.1. A v1 package does not have them. */
+export const OPTIONAL = { 'statistics/c_factor_versions.json': 'c_factor_versions' };
 /** Without these there is nothing to show. The others only switch features off. */
 export const REQUIRED = ['manifest/dataset.json', 'manifest/layers.json', 'boundaries/watershed.geojson'];
 
@@ -54,13 +56,15 @@ export function sensitive(node, at = '$', site = false, out = []) {
   return out;
 }
 
-const PARAMETER_KEY = /(^(c_)?(alpha|beta)$|dnbr.*offset|offset.*dnbr|event_?gap|minimum_?(event|15)|energy_?(max|a|b)$|window_?days|^c_?(floor|max|min)$|^method_parameters$|^R_\d+_observed$)/i;
-const WINDOW_NAME = /(^|[_/])\d{2,3}d([_./]|$)/i;
+const PARAMETER_KEY = /(^(c_)?(alpha|beta)$|dnbr.*offset|offset.*dnbr|event_?gap|minimum_?(event|15)|energy_?(max|a|b)$|window_?days|^c_?(floor|max|min)$|^method(_parameters)?$|^r_value$|^R_\d+_observed$)/i;
+const WINDOW_NAME = /(^|[_/])\d{2,3}d([_./]|$)|\bper \d+ ?d\b|\(\d{2,3} d\b/i;
+/** Coefficients also hide in names, such as a<n>p<n> for a decimal number. */
+const COEFFICIENT_NAME = /(^|[_/])a\d+(p\d+)?([_./]|$)/i;
 const FIXED_R_KEY = /((^|_)r_fixed|fixed_r|(^|_)a_fixed|a_?fixed)/i;
 
 /** Paths of study parameters in published JSON that config/publication.json does not allow. */
 export function studyParameters(node, pub, at = '$', out = []) {
-  if (typeof node === 'string') { if (!pub.methodParameters && WINDOW_NAME.test(node)) out.push(`${at}: name with the length of the R window`); } else if (Array.isArray(node)) node.forEach((v, i) => studyParameters(v, pub, `${at}[${i}]`, out));
+  if (typeof node === 'string') { if (!pub.methodParameters && WINDOW_NAME.test(node)) out.push(`${at}: name with the length of the R window`); else if (!pub.methodParameters && COEFFICIENT_NAME.test(node)) out.push(`${at}: name with a coefficient`); } else if (Array.isArray(node)) node.forEach((v, i) => studyParameters(v, pub, `${at}[${i}]`, out));
   else if (node && typeof node === 'object') for (const [k, v] of Object.entries(node)) {
     if (v !== null && !pub.methodParameters && PARAMETER_KEY.test(k)) out.push(`${at}.${k}: study parameter`);
     else if (v !== null && !pub.fixedR && FIXED_R_KEY.test(k)) out.push(`${at}.${k}: fixed R or a value derived from it`);
@@ -102,3 +106,28 @@ export function findPrivateFiles(dist, dirs = [privateDir()], pub = readJson(pat
 export function readSums(file) {
   return new Map(readFileSync(file, 'utf8').split('\n').flatMap((line) => { const m = /^([0-9a-f]{64})\s+\*?(?:\.\/)?(.+?)\s*$/i.exec(line); return m ? [[m[2], m[1].toLowerCase()]] : []; }));
 }
+
+/** Digest lists are named SHA256SUMS, with or without a version, for example SHA256SUMS_v1_1. */
+export const sumFiles = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^SHA256SUMS([._-]?v?[\w.-]*)?$/i.test(f)).sort().reverse().map((f) => path.join(dir, f)) : []);
+
+/** 'data_contract_v1_1.zip' -> [1, 1]. Versions are compared as numbers, because v1_10 follows v1_9. */
+export const versionOf = (name) => (/_v(\d+(?:[._]\d+)*)(?=\D*$|\.)/i.exec(name)?.[1] ?? '0').split(/[._]/).map(Number);
+export const byVersion = (a, b) => { const x = versionOf(a), y = versionOf(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0); return a.localeCompare(b); };
+
+/** Exchanges the installed packages with their predecessors -> [[name, archive]]. */
+export function restore(names, home = privateDir()) {
+  return names.flatMap((name) => {
+    const now = path.join(home, name), old = `${now}.previous`, spare = `${now}.swap`;
+    if (!/^(web_dataset|contract|pipeline)$/.test(name) || !existsSync(old)) return [];
+    for (const [a, b, c] of [[now, old, spare], [`${now}.import.json`, `${old}.import.json`, `${spare}.import.json`]]) {
+      if (existsSync(a)) renameSync(a, c);
+      if (existsSync(b)) renameSync(b, a);
+      if (existsSync(c)) renameSync(c, b);
+    }
+    const note = `${now}.import.json`;
+    return [[name, existsSync(note) ? readJson(note).archive : null]];
+  });
+}
+
+/** expected.json holds one block per dataset version. The first form had a single block, for v1. */
+export const expectedByVersion = (json) => (json && 'layers' in json ? { v1: json } : (json ?? {}));

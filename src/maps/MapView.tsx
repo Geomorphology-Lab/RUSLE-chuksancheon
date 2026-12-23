@@ -6,6 +6,7 @@ import { LocateFixed, Minus, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NearestDate } from '@/components/contract';
 import { useData, useGrid, useLayer } from '@/hooks/data';
+import { useSites } from '@/hooks/sites';
 import { useApp } from '@/hooks/store';
 import { useTx } from '@/i18n';
 import type { Dataset } from '@/services/data';
@@ -97,7 +98,8 @@ export default function MapView({ layerId, date, className = '', fit = 'basin', 
   const tx = useTx();
   const data = useData();
   const layer = useLayer(layerId);
-  const { opacity, overlays, sites: selected, pixel, polygon, drawing, filters } = useApp();
+  const { opacity, overlays, pixel, polygon, drawing, filters } = useApp(), { picked, toggle } = useSites();
+  const chosen = picked.join(), selected = useMemo(() => chosen.split(','), [chosen]);
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<GlMap | null>(null);
   const [failed, setFailed] = useState(false);
@@ -119,8 +121,8 @@ export default function MapView({ layerId, date, className = '', fit = 'basin', 
   useEffect(() => () => data.rasters.release(layer.id, key), [data.rasters, layer.id, key]);
 
   // Callbacks read by the map's long-lived listeners.
-  const live = useRef({ drawing, interactive, onReady });
-  useEffect(() => { live.current = { drawing, interactive, onReady }; });
+  const live = useRef({ drawing, interactive, onReady, toggle });
+  useEffect(() => { live.current = { drawing, interactive, onReady, toggle }; });
 
   useEffect(() => {
     let m: GlMap;
@@ -143,7 +145,7 @@ export default function MapView({ layerId, date, className = '', fit = 'basin', 
       const s = useApp.getState();
       if (s.drawing) { s.set({ polygon: [...s.polygon, [e.lngLat.lng, e.lngLat.lat]] }); return; }
       const hit = m.getLayer('sites') ? m.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: ['sites'] })[0] : undefined;
-      if (hit) s.toggleSite(String(hit.properties.id)); else s.set({ pixel: [e.lngLat.lng, e.lngLat.lat] });
+      if (hit) live.current.toggle(String(hit.properties.id)); else s.set({ pixel: [e.lngLat.lng, e.lngLat.lat] });
     });
     m.on('dblclick', (e) => {
       const s = useApp.getState();

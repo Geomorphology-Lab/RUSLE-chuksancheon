@@ -1,10 +1,10 @@
 import registry from '@config/layers.json';
 import project from '@config/project.json';
 import qaqc from '@config/qaqc.json';
-import type { Climatology, ConditionKey, Corners, EventsFile, GridSpec, GroupClass, GroupsFile, IndicesFile, Layer, LayerEntry, Manifest, MethodVersion, QualityMode, RainTotals, RFactorFile, ScenarioFile, Scene, SitesFile, StudyConfig } from '@/types/data';
+import type { AnalysisSets, Climatology, ConditionKey, Corners, EventsFile, GridSpec, GroupClass, GroupsFile, IndicesFile, Layer, LayerEntry, Manifest, MethodVersion, QualityMode, RainTotals, RFactorFile, ScenarioFile, Scene, SitesFile, StudyConfig } from '@/types/data';
 import { utmToLonLat } from '@/utils/utm';
 import { readLegend, unitText } from './legend';
-import { baseVariable, defaultMethod, isSoilLoss, resolveMethods, rSourceOf } from './methods';
+import { baseVariable, declared, defaultMethod, isSoilLoss, isWithheld, resolveMethods, rSourceOf } from './methods';
 import { windowR } from './types';
 import type { AvailabilityItem, ContractLayer, ContractObservation, CoreFiles, SeriesFile, SeriesRow } from './types';
 
@@ -40,7 +40,7 @@ const CONDITION_ID = /^(ndvi|ndmi|nbr)_(pre|post)_\d{8}$/;
 const GROUP: Record<string, string> = { spatial_reference: 'terrain', terrain: 'terrain', land_cover: 'terrain', spectral: 'vegetation', baseline: 'vegetation', anomaly: 'vegetation', deficit: 'vegetation', fire: 'wildfire', rusle: 'erosion', imagery: 'imagery', quality_mask: 'imagery' };
 /** Fixed classes for every soil loss map. The delivered pictures are stretched per date, so equal colours would not mean equal values. */
 export const SOIL_LOSS_BREAKS = [0, 10, 25, 50, 100, 200, 500, 1000];
-const DIGITS: Record<string, number> = { elevation: 0, slope: 1, aspect: 0, TPI: 1, solar: 0, flow_accumulation: 0, upslope_area: 2, stream_distance: 0, hillshade: 0, K: 4, LS: 2, R: 0, A: 1, A_dynamic: 1, A_event: 1, delta_A: 1, A_ratio: 2, CVD: 1, CMD: 1, TWI: 2 };
+const DIGITS: Record<string, number> = { elevation: 0, slope: 1, aspect: 0, TPI: 1, solar: 0, flow_accumulation: 0, upslope_area: 2, stream_distance: 0, hillshade: 0, K: 4, LS: 2, R: 0, A: 1, A_fixed: 1, A_dynamic: 1, A_event: 1, delta_A: 1, A_ratio: 2, CVD: 1, CMD: 1, TWI: 2 };
 
 function corners(g: { transform: number[]; width: number; height: number }): Corners {
   const [a, , c, , e, f] = g.transform, x1 = c + a * g.width, y1 = f + e * g.height;
@@ -63,6 +63,8 @@ export interface Adapted {
   synthetic: boolean; issues: string[];
   /** Delivered layers that hold no valid pixel. They are counted, but not offered. */
   empty: string[];
+  /** Delivered results whose method is declared as unresolved. They are counted, but not offered. */
+  withheld: string[];
 }
 
 /** Pure conversion of the delivered package to the data model of the pages. Values are never changed. */
@@ -87,7 +89,9 @@ export function adaptWebDataset(files: CoreFiles, mode: Manifest['mode'], want: 
   } : null;
 
   const known = new Map((registry.layers as unknown as Layer[]).filter((l) => !['c_factor', 'rusle_a', 'rusle_a_fixed', 'a_ratio', 'delta_a', 'hotspots', 'r_factor'].includes(l.id)).map((l) => [l.id, l]));
-  const out = new Map<string, Layer>(), values = new Map<string, ContractLayer>(), empty: string[] = [];
+  const out = new Map<string, Layer>(), values = new Map<string, ContractLayer>(), empty: string[] = [], withheld: string[] = [];
+  // Versions with a series of their own can also deliver single dates. The two are listed apart.
+  const inSeries = new Set(entries.filter((l) => l.series_id && of.has(l.id)).map((l) => of.get(l.id)));
   const blank = (id: string): Layer => { const l = { ...known.get(id)! }; delete l.gate; delete l.palette; if (l.derive && !/^delta_/.test(id)) delete l.derive; l.classes = []; return l; };
   for (const id of known.keys()) out.set(id, blank(id));
   const reason = (id: string, text: string) => { const l = out.get(id); if (l) l.unavailableReason = text; };
@@ -100,13 +104,15 @@ export function adaptWebDataset(files: CoreFiles, mode: Manifest['mode'], want: 
     if (l.series_id === 'anomaly_v1' && view.series !== MAIN_SERIES) continue;
     // A file without a single valid pixel would look like a result. Masks are the exception: there an empty scene is the message.
     if (l.values_url && l.category !== 'quality_mask' && num(l.statistics?.valid_pixel_count) === 0) { empty.push(l.id); continue; }
+    if (isWithheld(l)) { withheld.push(l.id); continue; }
     const version = of.get(l.id), src = rSourceOf(l.id);
     let id: string, temporal: Layer['temporal'], key: string, title: Text | undefined;
     const names = { en: l.name_en, ko: l.name_ko };
     if (l.temporal_type === 'climatology' && l.month) { id = l.variable.toLowerCase(); temporal = 'monthly'; key = String(l.month).padStart(2, '0'); title = { en: `${l.variable.split('_')[0]} baseline (same month)`, ko: `${l.variable.split('_')[0]} 기준값 (동월)` }; } else if (dated && l.variable in DATED) { id = DATED[l.variable]; temporal = 'dated'; key = l.date!; if (!known.has(id)) title = { en: 'Scene classification (SCL)', ko: '장면분류 (SCL)' }; } else if (version && (isSoilLoss(l) || l.variable === 'C') && l.date) {
       const s = { fixed844: ['fixed R', '고정 R'], dynamic844: ['dynamic R, AWS 844', '변동 R, AWS 844'], idw: ['dynamic R, interpolated', '변동 R, 보간'], event: ['events', '사상'], other: ['', ''] }[src], c = l.variable === 'C';
-      id = `${c ? 'c' : 'a'}__${c ? '' : `${src}__`}${version.toLowerCase()}`; temporal = 'dated'; key = l.date;
-      title = c ? { en: 'C factor', ko: 'C 인자' } : { en: `RUSLE A, ${s[0]}`, ko: `RUSLE A, ${s[1]}` };
+      id = `${c ? 'c' : 'a'}__${c ? '' : `${src}__`}${version.toLowerCase()}${l.series_id ? `__${l.series_id}` : ''}`; temporal = 'dated'; key = l.date;
+      const single = !l.series_id && inSeries.has(version) ? ' (PRE, POST, AFTER)' : '';
+      title = c ? { en: `C factor${single}`, ko: `C 인자${single}` } : { en: `RUSLE A, ${s[0]}${single}`, ko: `RUSLE A, ${s[1]}${single}` };
       if (out.get(id)?.entries?.[key]) { issues.push(`${l.id}: a second result of version ${version} for ${key} is listed separately`); id = l.id; temporal = 'static'; key = 'static'; title = names; }
     } else { id = SINGLE[l.id] ?? (CONDITION_ID.test(l.id) ? l.id.replace(/_\d{8}$/, '') : l.id); temporal = 'static'; key = 'static'; title = names; }
 
@@ -127,7 +133,7 @@ export function adaptWebDataset(files: CoreFiles, mode: Manifest['mode'], want: 
     if (basin) a.statistics![key] = basin;
     layer.entries![key] = {
       id: l.id, date: l.date, periodStart: l.period_start, periodEnd: l.period_end, series: l.series_id ?? null, quality: l.quality_status, notes: l.quality_notes ?? null, provenance: l.provenance_id,
-      r: windowR(l)?.r ?? null, gridValidPct: pct(l.valid_fraction), basinValidPixels: num(l.statistics_basin?.valid_pixel_count),
+      r: windowR(l)?.r ?? num(l.method?.r_value), origin: l.product_origin ?? null, processed: l.method?.processing_date ?? null, gridValidPct: pct(l.valid_fraction), basinValidPixels: num(l.statistics_basin?.valid_pixel_count),
     } satisfies LayerEntry;
   }
   for (const l of out.values()) l.classes?.sort((a, b) => a.id - b.id);
@@ -160,13 +166,13 @@ export function adaptWebDataset(files: CoreFiles, mode: Manifest['mode'], want: 
   return {
     manifest: {
       schemaVersion: 1, mode, status: entries.length ? 'ready' : 'empty', title: String(meta.title_en ?? project.region), generatedAt: str((files['metadata/version.json'] as Row | null)?.generated_at) ?? str(meta.generated_at),
-      grid, conditions, latestValid: latest, dates, groups: registry.groups as Manifest['groups'], layers: [...out.values()], resources: {}, fireDate: str(meta.fire_reach_date),
+      grid, conditions, latestValid: latest, dates, groups: registry.groups as Manifest['groups'], layers: [...out.values()], resources: {}, fireDate: str((meta.fire_dates as Row | undefined)?.research_reference_date) ?? str(meta.fire_reach_date),
       coverage: { satelliteFirst: str(sat.first), satelliteLast: str(sat.last), rainFirst: str(aws.first), rainLast: str(aws.last_interval_start), rainProcessedAt: str(((files['meteorology/annual.json'] as { meta?: Row } | null)?.meta ?? {}).processed_at) },
     },
     boundary: fc(files['boundaries/watershed.geojson']), streams: fc(files['boundaries/streams.geojson']), values, scenes, series, methods: versions, view, issues,
     indices: observations.length ? { observations, climatology: climatology(entries) } : null,
     rFactor: erosivity(files, entries, conditions), rainTotals: rainTotals(files),
-    synthetic: meta.synthetic === true, empty,
+    synthetic: meta.synthetic === true, empty, withheld,
   };
 }
 
@@ -248,11 +254,25 @@ export function readScenarios(f: unknown, method: string | null): ScenarioFile |
     rows: list.map((r) => ({ scenario: String(r.scenario), domain: String(r.domain), variable: String(r.variable), group: String(r.group), n: Number(r.valid_pixel_count), mean: num(r.mean), median: num(r.median), sd: num(r.std), p95: num(r.p95), min: num(r.min), max: num(r.max), areaHa: num(r.area_ha) })),
   };
 }
+/** Reference tables of the study. Each set keeps its own pixel count, and nothing joins the two. */
+export function readAnalysisSets(f: unknown): AnalysisSets | null {
+  const x = f as Record<string, Row[] | undefined> & { meta?: Row } | null;
+  if (!x || !Array.isArray(x.fixed_r_targets)) return null;
+  const set = (id: 'fixed' | 'dynamic', list: Row[]) => {
+    const n = [...new Set(list.map((r) => Number(r.n)))];
+    return { id, pixels: n.length === 1 ? n[0] : null, rows: list.map((r) => ({ period: String(r.period), n: Number(r.n), r: num(Object.entries(r).find(([k]) => /^R_?\d+/.test(k))?.[1]), ndvi: num(r.NDVI_mean), fixed: num(r.mean_A ?? r.A_fixed_mean), fixedMedian: num(r.median_A), dynamic: num(r.A_dyn_mean) })) };
+  };
+  return {
+    sets: [set('fixed', x.fixed_r_targets), set('dynamic', x.dynamic_september_targets ?? [])].filter((s) => s.rows.length), note: str(x.meta?.note),
+    sensitivity: (x.sensitivity_six_settings ?? []).map((r) => ({ mask: String(r.mask), period: String(r.period), alpha: Number(r.alpha), cFloor: Number(r.c_floor), n: Number(r.n), mean: num(r.A_mean), median: num(r.A_median), p95: num(r.A_p95) })),
+  };
+}
+
 /** Version of the archived scenario table: declared in its meta, or that of the fixed-R rasters when they all share one. */
 export function scenarioMethod(f: unknown, entries: ContractLayer[], study: StudyConfig | null): string | null {
-  const own = str(((f as { meta?: Row } | null)?.meta ?? {}).method_version);
-  if (own) return own;
-  const { of } = resolveMethods(entries, study), ids = new Set(entries.filter((l) => l.variable === 'A' && l.values_url).map((l) => of.get(l.id)));
+  const own = declared(((f as { meta?: Row } | null)?.meta ?? {}) as unknown as ContractLayer), { of, versions } = resolveMethods(entries, study);
+  if (own.version) return versions.find((v) => v.version === own.version && (!own.role || v.role === own.role))?.id ?? own.version;
+  const ids = new Set(entries.filter((l) => l.variable === 'A' && l.values_url).map((l) => of.get(l.id)));
   return ids.size === 1 ? ([...ids][0] ?? null) : null;
 }
 

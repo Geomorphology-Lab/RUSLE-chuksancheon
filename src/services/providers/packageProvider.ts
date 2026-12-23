@@ -35,7 +35,7 @@ export function packageProvider(mode: 'demo' | 'production', root: string): Data
       const none = () => Promise.resolve(null);
       const dataset: Dataset = { mode, key: mode, base: root, synthetic: mode === 'demo', minCoverage: qaqc.minimumValidBasinCoveragePct, manifest: m, rasters, boundary, streams, indices, rain, rainTotals: null, rFactor, sites, survey, qa, provenance, documents: {},
         study: provenance ? { methods: provenance.methods, qaqc: { dnbr: { reportedOffset: provenance.dnbrOffset }, baseline: { minimumYears: provenance.baselineMinimumYears } } } : null, issues: [],
-        contract: null, lazy: { daily: none, events: () => Promise.resolve(events), groups: () => Promise.resolve(groups), scenarios: none, hourly: none }, withView: () => dataset };
+        contract: null, lazy: { daily: none, events: () => Promise.resolve(events), groups: () => Promise.resolve(groups), analysis: () => Promise.resolve(null), scenarios: none, hourly: none }, withView: () => dataset };
       return dataset;
     },
   };

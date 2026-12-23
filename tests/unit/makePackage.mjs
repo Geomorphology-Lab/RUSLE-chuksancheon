@@ -1,6 +1,6 @@
 /**
  * Synthetic package in the shape of data_contract_v1, for tests and for trying the import:
- *   node tests/unit/makePackage.mjs <out.tar.gz> [study.json]
+ *   node tests/unit/makePackage.mjs <out.tar.gz> [study.json] [v1.1]
  * Every number is invented.
  */
 import { createHash } from 'node:crypto';
@@ -49,7 +49,8 @@ async function tiff(v, dtype) {
 const compact = (d) => d.replaceAll('-', ''), f32 = Math.fround;
 
 /** `mutate(files)` lets a test break or extend one thing. The SHA-256 list is written afterwards. */
-export async function makePackage(out, mutate = () => {}) {
+export async function makePackage(out, mutate = () => {}, version = 'v1') {
+  const next = version === 'v1.1';
   const files = {}, layers = [], put = (p, d) => { files[p] = typeof d === 'string' || Buffer.isBuffer(d) ? d : JSON.stringify(d); };
   const mask = cells((r, c) => (inside(r, c) ? 1 : null)), basin = mask.filter(Boolean).length;
   const layer = async (id, variable, category, values, m = {}) => {
@@ -117,13 +118,36 @@ export async function makePackage(out, mutate = () => {}) {
       for (const group of ['all', 'severity_1', 'severity_5']) scenarios.push({ scenario: src, domain: 'soil_excluding_water', variable: `A_${k}`, group, area_ha: 100, ...stats(A.filter((v, i) => v !== null && (group === 'all' || severity[i] === +group.at(-1)))) });
     }
   }
-  for (const [date, share] of SCENES) if (date >= '2025' && share >= 0.7) await layer(`rusle_a_dynamic844_${wind}d_${compact(date)}`, `A_dynamic_${wind}d`, 'rusle', loss(1300, cover(ndviOf[date], VERSIONS[1])), { date, series: 'synthetic_monthly_a', unit: `t ha-1 (${wind} d, conditional)`, quality: 'alternative_version', more: { [`R_${wind}_observed`]: 1300 } });
+  if (!next) for (const [date, share] of SCENES) if (date >= '2025' && share >= 0.7) await layer(`rusle_a_dynamic844_${wind}d_${compact(date)}`, `A_dynamic_${wind}d`, 'rusle', loss(1300, cover(ndviOf[date], VERSIONS[1])), { date, series: 'synthetic_monthly_a', unit: `t ha-1 (${wind} d, conditional)`, quality: 'alternative_version', more: { [`R_${wind}_observed`]: 1300 } });
+
+  if (next) {
+    // As in v1.1: single dates and a monthly series of the main version, a recalculation for comparison, and declared archive results.
+    const main = VERSIONS[1], method = (v, model_role, r_value = null) => ({ method_version: v.id, alpha: v.alpha, beta: v.beta, c_floor: v.c_floor, c_max: v.c_max, model_role, r_method: null, r_value, source_ndvi: null, source_mask: null, processing_date: '2026-12-01', validation_status: 'synthetic', provenance_id: 'synthetic' });
+    for (const l of layers) if (VERSIONS[0].match.some((p) => l.id.startsWith(p.replace('*', '')))) Object.assign(l, { method: method(VERSIONS[0], 'legacy'), product_origin: 'existing_research_output' });
+    for (const [k, date] of Object.entries(REF)) {
+      const C = cover(ndviOf[date], main), t = k.toLowerCase(), more = { method: method(main, 'primary', 4000), product_origin: 'existing_reconstructed' };
+      await layer(`rusle_c_primary_${t}`, 'C', 'rusle', C, { date, more }); await layer(`rusle_a_fixed844_primary_${t}`, 'A', 'rusle', loss(4000, C), { date, unit: 't ha-1 yr-1 (conditional)', more });
+      for (const [name, R] of [['fixed844', 4000], ['dyn844', RD[k]], ['idw', RD[k] * 1.1]]) await layer(`rusle_a_${name}_${t}_again`, 'A', 'rusle', loss(R, C), { date, series: 'synthetic_9scenario', unit: 't ha-1 per 1 yr (conditional)', more: { method: method(main, 'sensitivity'), product_origin: 'derived_recomputation_v1_1' } });
+    }
+    for (const [date, share] of SCENES) if (share >= 0.7) {
+      const C = cover(ndviOf[date], main), series = 'synthetic_primary_monthly', product_origin = date < '2025' ? 'derived_extension_v1_1' : 'existing_reconstructed', id = compact(date);
+      await layer(`rusle_c_primary_${id}`, 'C', 'rusle', C, { date, series, more: { method: method(main, 'primary'), product_origin } });
+      await layer(`rusle_a_fixed_primary_${id}`, 'A_fixed', 'rusle', loss(4000, C), { date, series, unit: 't ha-1 yr-1 (conditional)', more: { method: method(main, 'primary', 4000), product_origin } });
+      await layer(`rusle_a_dynamic_primary_${id}`, 'A_dynamic', 'rusle', loss(1300, C), { date, series, unit: `t ha-1 per ${wind} d (conditional)`, more: { method: method(main, 'primary', 1300), product_origin, [`R_${wind}_observed`]: 1300 } });
+    }
+    put('statistics/c_factor_versions.json', {
+      meta: { generated_at: '2026-12-01T00:00:00+09:00', primary: method(main, 'primary'), legacy: method(VERSIONS[0], 'legacy'), equivalent_ndvi_cap_primary: 0.9, units: {}, note: 'synthetic' },
+      fixed_r_targets: ['PRE', 'POST', 'AFTER'].map((period, i) => ({ period, n: 111, mean_A: 10 + i, median_A: 5 + i, target_mean: 10 + i, target_median: 5 + i })),
+      dynamic_september_targets: ['202409', '202509'].map((period, i) => ({ period, n: 222, [`R${wind}`]: 1300, A_fixed_mean: 20 + i, A_dyn_mean: 8 + i, NDVI_mean: 0.5 })),
+      existing_monthly_a_reproduction: [], nine_scenarios_legacy_vs_primary: [], sensitivity_six_settings: [{ mask: 'synthetic', period: '202409', alpha: 1.6, c_floor: 0, n: 111, C_mean: 0.1, A_mean: 9, A_median: 4, A_p90: 15, A_p95: 20, floor_pixels: 0, floor_fraction: 0 }],
+    });
+  }
 
   const rolling = `meteorology/rolling_r_${wind}d.json`, day = (i) => new Date(Date.UTC(2024, 8, 1 + i)).toISOString().slice(0, 10), events = [['2025-07-01T03:10', '2025-07-01T09:40', 42.5, 21, 310, true], ['2025-08-03T11:00', '2025-08-03T12:00', 3, 2, 1.5, false]];
   put('manifest/dataset.json', {
-    id: 'synthetic', version: 'v1', title_en: 'Synthetic contract package', title_ko: '합성 계약 패키지', synthetic: true, watershed_area_km2: (basin * 400) / 1e6, basin_cells_20m: basin, grid: { crs: 'EPSG:32652', transform: T, width: W, height: H, cell_size_m: 20 }, reference_dates: REF, fire_reach_date: '2025-03-25',
+    id: 'synthetic', version, ...(next ? { fire_dates: { research_reference_date: '2025-03-25' } } : {}), title_en: 'Synthetic contract package', title_ko: '합성 계약 패키지', synthetic: true, watershed_area_km2: (basin * 400) / 1e6, basin_cells_20m: basin, grid: { crs: 'EPSG:32652', transform: T, width: W, height: H, cell_size_m: 20 }, reference_dates: REF, fire_reach_date: '2025-03-25',
     temporal_coverage: { sentinel2: { first: SCENES[0][0], last: SCENES.at(-1)[0] }, aws844_precipitation: { first: '2024-09-01 00:01:00', last_interval_start: '2025-10-05 23:59:00' } },
-    counts: { layers: layers.length, sentinel2: { n_scene_records: observations.length, n_monthly: SCENES.length, n_early_april: EARLY.length } }, files: { layers: 'manifest/layers.json', meteorology: ['meteorology/daily.json', rolling, 'meteorology/hourly/'] }, generated_at: '2026-12-01T00:00:00+09:00',
+    counts: { layers: layers.length, sentinel2: { n_scene_records: observations.length, n_monthly: SCENES.length, n_early_april: EARLY.length } }, files: { layers: 'manifest/layers.json', statistics: ['statistics/rusle_scenarios.json', ...(next ? ['statistics/c_factor_versions.json'] : [])], meteorology: ['meteorology/daily.json', rolling, 'meteorology/hourly/'] }, generated_at: '2026-12-01T00:00:00+09:00',
   });
   put('manifest/layers.json', { meta: { n_layers: layers.length }, layers }); put('manifest/observations.json', { meta: {}, observations, s2_individual_v1: [] });
   put('manifest/availability.json', { meta: {}, categories: { C: [{ item: 'monthly_baseline_nbr', status: 'missing', layer_ids: [], files: [], reason: 'Synthetic package has no NBR baseline' }] } });
@@ -143,10 +167,10 @@ export async function makePackage(out, mutate = () => {}) {
   put(rolling, { meta: { rule: 'synthetic moving sum' }, data: ['2025-02-01', '2025-03-01', ...SCENES.filter(([d]) => d >= '2025').map(([d]) => d)].sort().map((date, i) => ({ date, window_start_inclusive: day(60 + i), window_end_exclusive: date, [`R_${wind}_observed`]: 1000 + 50 * i })) });
   for (const y of [2024, 2025]) put(`meteorology/hourly/aws844_${y}.json`, { meta: { year: y, columns: ['time_start', 'precip_mm', 'minutes_observed'] }, data: [...Array(240)].map((_, i) => [`${y}-09-${String(1 + Math.floor(i / 24)).padStart(2, '0')}T${String(i % 24).padStart(2, '0')}:00`, i % 11 ? 0 : 3, 60]) });
   put('statistics/summary.json', { meta: {}, basin: { cells: basin }, layers: {} });
-  put('statistics/rusle_scenarios.json', { meta: { formula: 'A = R x K x LS x C x P', units: 't ha-1 yr-1', scenarios: {} }, data: scenarios });
+  put('statistics/rusle_scenarios.json', { meta: { formula: 'A = R x K x LS x C x P', units: 't ha-1 yr-1', scenarios: {}, ...(next ? { method: { method_version: VERSIONS[0].id, model_role: 'legacy', alpha: VERSIONS[0].alpha, beta: VERSIONS[0].beta, c_floor: VERSIONS[0].c_floor, c_max: VERSIONS[0].c_max } } : {}) }, data: scenarios });
   put('metadata/methods.json', { meta: {}, methods: [{ id: 'm01', topic: 'datasets', status: 'confirmed_code', description: 'Synthetic', code_reference: [['', 'data1', 'someone', 'secret.py'].join('/')] }] });
   put('metadata/quality.json', { layer_validation: { status_counts: {} }, science_checks: [{ check_id: 'synthetic', group: 'grid', passed: true, criterion: 'synthetic' }] });
-  put('metadata/version.json', { dataset_version: 'v1', pipeline_version: '0.0.0', generated_at: '2026-12-01T00:00:00+09:00' });
+  put('metadata/version.json', { dataset_version: version, pipeline_version: '0.0.0', generated_at: '2026-12-01T00:00:00+09:00' });
   mutate(files);
   files.SHA256SUMS ??= Object.entries(files).map(([p, d]) => `${createHash('sha256').update(d).digest('hex')}  ${p}`).join('\n');
   const dir = mkdtempSync(path.join(tmpdir(), 'pkg-'));
@@ -162,9 +186,9 @@ export function declareMethods(files, roles) {
   files['manifest/layers.json'] = JSON.stringify(m);
 }
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const [out, study] = process.argv.slice(2).map((p) => path.resolve(p));
+  const [out, study] = process.argv.slice(2, 4).map((p) => path.resolve(p));
   for (const p of [out, study].filter(Boolean)) mkdirSync(path.dirname(p), { recursive: true });
-  await makePackage(out);
+  await makePackage(out, undefined, process.argv[4]);
   if (study) writeFileSync(study, JSON.stringify(STUDY));
   console.log(`Wrote ${out}`);
 }

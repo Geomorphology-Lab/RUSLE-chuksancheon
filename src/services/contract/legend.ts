@@ -6,7 +6,7 @@ const SUP: Record<string, string> = { '-': '⁻', '0': '⁰', '1': '¹', '2': '�
 /** 't ha-1 yr-1 (conditional)' -> 't ha⁻¹ yr⁻¹'. The remark in brackets is shown with the layer details instead. */
 export function unitText(raw: string | null): string | undefined {
   if (raw === null) return undefined;
-  const s = raw.replace(/\s*\((assumed|conditional)[^)]*\)/i, '').replace(/,\s*conditional\)/i, ')').trim();
+  const s = raw.replace(/\s*\((assumed|conditional)[^)]*\)/i, '').replace(/,\s*conditional\)/i, ')').trim().replace(/\s+per (\d+ (?:d|yr))$/i, ' / $1');
   if (/^(-|–|1|index|class|ratio)?$/i.test(s)) return '–';
   if (/^deg/i.test(s)) return '°';
   return s.replace(/\s*\((\d+ d)\)/, ' / $1').replace(/([a-z])\^?(-?[0-3])(?![0-9])/gi, (_, u: string, e: string) => u + [...e].map((c) => SUP[c]).join(''));

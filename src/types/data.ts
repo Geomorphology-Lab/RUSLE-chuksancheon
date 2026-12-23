@@ -10,7 +10,8 @@ export type RSource = 'fixed844' | 'dynamic844' | 'idw' | 'event' | 'other';
 
 /** One set of C factor coefficients. Results of different versions are never drawn as one series. */
 export interface MethodVersion {
-  id: string; label: string; role: ModelRole;
+  /** Version, with the role added when one version serves two roles. */
+  id: string; version: string; label: string; role: ModelRole;
   alpha: number | null; beta: number | null; cFloor: number | null; cMax: number | null;
   note: string | null;
   /** Where the version and role come from: the data package, the private study configuration, or nowhere. */
@@ -22,6 +23,8 @@ export interface LayerEntry {
   id: string; date: string | null; periodStart: string | null; periodEnd: string | null; series: string | null;
   quality: string | null; notes: string | null; provenance: string | null; r: number | null;
   gridValidPct: number | null; basinValidPixels: number | null;
+  /** Whether the study or the pipeline produced the result, and when. Contract v1.1. */
+  origin?: string | null; processed?: string | null;
 }
 
 /** One satellite scene of the package, whether or not it passed the quality rule. */
@@ -150,6 +153,10 @@ export interface RFactorFile {
 /** One row of statistics/rusle_scenarios.json, as delivered. */
 export interface ScenarioRow { scenario: string; domain: string; variable: string; group: string; n: number; mean: number | null; median: number | null; sd: number | null; p95: number | null; min: number | null; max: number | null; areaHa: number | null }
 export interface ScenarioFile { rows: ScenarioRow[]; formula: string | null; units: string | null; scenarios: Record<string, string>; domains: string | null; caution: string | null; method: string | null }
+
+/** Basin means over one fixed set of pixels. Two sets cover different pixels, so their means are not comparable. */
+export interface AnalysisSet { id: 'fixed' | 'dynamic'; pixels: number | null; rows: { period: string; n: number; r: number | null; ndvi: number | null; fixed: number | null; fixedMedian: number | null; dynamic: number | null }[] }
+export interface AnalysisSets { sets: AnalysisSet[]; note: string | null; sensitivity: { mask: string; period: string; alpha: number; cFloor: number; n: number; mean: number | null; median: number | null; p95: number | null }[] }
 
 export interface GroupClass { id: number; en: string; ko: string; color?: string | null; pixels: number; values: Record<string, (number | null)[]> }
 export interface GroupsFile { dates: string[]; groupings: Record<string, { title: Text; classes: GroupClass[] }>; minimumClassPixels: number; minimumClassCoveragePct: number }

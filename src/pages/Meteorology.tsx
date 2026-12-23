@@ -66,7 +66,7 @@ export default function Meteorology() {
   const lastOf = (k: Res) => series[k]?.findLast((p) => p[1] !== null);
   return (
     <>
-      <PageHead title={tx('Meteorology', '기상')} sub={tx(`Rainfall and erosivity at ${station.network} ${station.id}. Times are Korean Standard Time.`, `${station.network} ${station.id} 지점의 강수와 강우침식능. 시각은 한국표준시입니다.`)} />
+      <PageHead title={tx('Meteorology', '기상')} sub={d.synthetic ? tx('Synthetic hourly rainfall. No weather station is connected.', '합성 시간 강수입니다. 기상 관측소와 연결되어 있지 않습니다.') : tx(`Rainfall and erosivity at ${station.network} ${station.id}. Times are Korean Standard Time.`, `${station.network} ${station.id} 지점의 강수와 강우침식능. 시각은 한국표준시입니다.`)} />
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_17rem]">
         <Panel title={tx('Rainfall', '강수량')} sub={pick in WINDOW ? tx('Trailing sum. Windows with missing reports are left empty.', '이동 누적값. 결측이 포함된 구간은 비워 둡니다.') : undefined}
           actions={<><Segmented<Res> label={tx('Resolution', '시간 단위')} value={res} onChange={setPick} options={(Object.keys(labels) as Res[]).map((k) => ({ value: k, label: labels[k], disabled: !series[k] }))} />

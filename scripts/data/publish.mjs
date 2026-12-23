@@ -16,8 +16,9 @@ const check = validateDataset(src);
 if (check.errors.length) fail(`Refused: the private dataset has ${check.errors.length} error(s). Run npm run data:validate.`);
 
 /** Names a method version and its role, but not its coefficients or the remarks that may contain them. */
-const HIDDEN = ['quality_notes', 'provenance_id', 'alpha', 'beta', 'c_floor', 'c_max', 'method_parameters'];
-const withoutMethods = (l) => ({ ...Object.fromEntries(Object.entries(l).filter(([k]) => !HIDDEN.includes(k) && !/^R_\d+_/.test(k))), provenance_id: 'not public' });
+const HIDDEN = ['quality_notes', 'provenance_id', 'alpha', 'beta', 'c_floor', 'c_max', 'method_parameters', 'method', 'method_version'];
+const withoutMethods = (l) => ({ ...Object.fromEntries(Object.entries(l).filter(([k]) => !HIDDEN.includes(k) && !/^R_\d+_/.test(k))), provenance_id: 'not public',
+  ...(l.method || l.method_version ? { method_version: `version_${l.method?.model_role ?? l.model_role}`, model_role: l.method?.model_role ?? l.model_role } : {}) });
 const DATASET = ['id', 'version', 'title_ko', 'title_en', 'study_area', 'watershed_area_km2', 'basin_cells_20m', 'grid', 'display', 'reference_dates', 'fire_reach_date', 'temporal_coverage', 'generated_at'];
 const files = new Set([...REQUIRED, ...pub.publishFiles]);
 for (const f of files) if (!(f in FILES)) fail(`publishFiles lists an unknown file: ${f}`);

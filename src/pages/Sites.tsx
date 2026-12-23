@@ -4,9 +4,9 @@ import { base, legend, MUTED, padStart, refLine, timeAxis, tipHead, tipRow, tool
 import { useCsv, useStudyMarks, withGaps } from '@/components/common';
 import { LayerSelect } from '@/components/controls';
 import { CsvButton, Note, PageHead, Panel, Segmented, Unavailable } from '@/components/ui';
-import { project } from '@/config';
 import { useData, useDate, useLayer } from '@/hooks/data';
 import { MAX_SITES, useApp } from '@/hooks/store';
+import { useSites } from '@/hooks/sites';
 import { useTx } from '@/i18n';
 import { LazyMap } from '@/maps/LazyMap';
 import { Legend } from '@/maps/Legend';
@@ -20,14 +20,15 @@ const DATED = ['ndvi', 'ndmi', 'nbr', 'c_factor', 'rusle_a', 'cumulative_deficit
 const MICROBE: Record<string, [string, string]> = { ASV_richness: ['ASV richness', 'ASV 풍부도'], Shannon_log2: ['Shannon (log₂)', 'Shannon (log₂)'], Faith_PD: ["Faith's PD", 'Faith PD'], bacteriaShannon: ['Bacteria, Shannon', '세균 Shannon'], fungiShannon: ['Fungi, Shannon', '균류 Shannon'], bacteriaChao1: ['Bacteria, Chao1', '세균 Chao1'], sampledOn: ['Sampled on', '채취일'] };
 
 export default function Sites() {
-  const tx = useTx(), d = useData(), date = useDate(), { sites: picked, toggleSite, layer: layerId, set } = useApp(), layer = useLayer(layerId);
-  const all = d.sites?.sites, shown = useMemo(() => picked.flatMap((id) => all?.find((s) => s.id === id) ?? []), [picked, all]);
+  const tx = useTx(), d = useData(), date = useDate(), { layer: layerId, set } = useApp(), layer = useLayer(layerId), { ids, picked, toggle: toggleSite } = useSites();
+  const all = d.sites?.sites;
+  const shown = picked.flatMap((id) => all?.find((s) => s.id === id) ?? []);
   const color = (s: Site) => SERIES[(all ?? []).indexOf(s) % SERIES.length];
   return (
     <>
-      <PageHead title={tx('Sampling Sites', '채취지점')} sub={tx('Profiles and comparison of the WF1–WF10 sites.', 'WF1–WF10 지점의 속성과 시계열을 비교합니다.')} />
+      <PageHead title={tx('Sampling Sites', '채취지점')} sub={d.synthetic ? tx('Invented sites. Names, positions and values are synthetic.', '지점 이름, 위치, 값은 모두 가상입니다.') : tx('Profiles and comparison of the WF1–WF10 sites.', 'WF1–WF10 지점의 속성과 시계열을 비교합니다.')} />
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={tx('Sites to compare', '비교할 지점')} data-testid="site-picker">
-        {project.sites.map((id) => <button key={id} type="button" className={`btn ${picked.includes(id) ? '!border-navy !bg-navy !text-white' : ''}`} aria-pressed={picked.includes(id)} disabled={!all?.some((s) => s.id === id) || (!picked.includes(id) && picked.length >= MAX_SITES)} onClick={() => toggleSite(id)}>{id}</button>)}
+        {ids.map((id) => <button key={id} type="button" className={`btn ${picked.includes(id) ? '!border-navy !bg-navy !text-white' : ''}`} aria-pressed={picked.includes(id)} disabled={!all?.some((s) => s.id === id) || (!picked.includes(id) && picked.length >= MAX_SITES)} onClick={() => toggleSite(id)}>{id}</button>)}
         <span className="self-center text-[12.5px] text-muted">{tx(`Up to ${MAX_SITES} sites`, `최대 ${MAX_SITES}개 지점`)}</span>
       </div>
       {!all ? (

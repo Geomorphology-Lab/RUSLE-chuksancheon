@@ -1,4 +1,7 @@
-/** data_contract_v1 as delivered, plus the optional method fields announced for v1.1. */
+/** Method metadata of a C factor or soil loss layer (contract v1.1). */
+export interface ContractMethod { method_version: string; model_role: string; alpha: number; beta: number; c_floor: number; c_max: number; r_method?: string | null; r_value?: number | null; processing_date?: string | null; validation_status?: string }
+
+/** One record of layers.json, contract v1 and v1.1. */
 export interface ContractLayer {
   id: string; name_ko: string; name_en: string; category: string; variable: string; unit: string | null;
   temporal_type: 'static' | 'observation' | 'period' | 'climatology'; date: string | null; period_start: string | null; period_end: string | null; series_id?: string | null; month?: number | null;
@@ -7,7 +10,9 @@ export interface ContractLayer {
   legend: { type: string; min?: number | null; max?: number | null; scale?: string; stops?: { value: number; color: string }[]; classes?: { value: number; label_ko: string; label_en: string; color: string }[] };
   valid_fraction: number; statistics: Record<string, unknown> | null; statistics_basin?: Record<string, unknown> | null;
   provenance_id: string; quality_status: string; quality_notes?: string | null;
-  /** v1.1 */
+  /** v1.1: which method produced the result, and whether the study or the pipeline did. Neither says anything about quality_status. */
+  method?: ContractMethod | null; product_origin?: string | null;
+  /** The same fields without the `method` object. */
   method_version?: string | null; model_role?: string | null; alpha?: number | null; beta?: number | null; c_floor?: number | null; c_max?: number | null;
   method_parameters?: { alpha?: number | null; beta?: number | null; c_floor?: number | null; c_max?: number | null } | null;
 }

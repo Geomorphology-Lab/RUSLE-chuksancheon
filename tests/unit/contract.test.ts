@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { adaptWebDataset, readDaily, readEvents, readGroups, readScenarios, scenarioMethod } from '@/services/contract/adapter';
+import { adaptWebDataset, readAnalysisSets, readDaily, readEvents, readGroups, readScenarios, scenarioMethod } from '@/services/contract/adapter';
 import { readLegend, unitText } from '@/services/contract/legend';
 import { CORE_FILES, rollingPath, type ContractLayer, type CoreFiles, valueSpec } from '@/services/contract/types';
 import { decodeValues, latticeOffset } from '@/services/contract/values';
@@ -12,7 +13,7 @@ import { withoutPaths } from '@/services/providers/webDatasetProvider';
 import { GridCache } from '@/utils/gridCache';
 import { RasterStore } from '@/utils/raster';
 import { describe as stats } from '@/utils/stats';
-import { findPrivateFiles, sensitive, studyParameters } from '../../scripts/data/lib.mjs';
+import { byVersion, findPrivateFiles, sensitive, studyParameters } from '../../scripts/data/lib.mjs';
 import { isLocalRequest } from '../../scripts/data/vite-private.mjs';
 import { declareMethods, EARLY, makePackage, SCENES, STUDY, T, VERSIONS, W } from './makePackage.mjs';
 
@@ -161,6 +162,51 @@ describe('method versions', () => {
   });
 });
 
+describe('contract v1.1', () => {
+  let f: Files; const pack = path.join(dir, 'chuksancheon_web_dataset_private_v1_1.tar.gz'), at = (want = {}, study: typeof STUDY | null = STUDY) => adapt(want, study, f), results = (a: ReturnType<typeof adapt>, id: string) => a.manifest.layers.filter((l) => l.method === id && l.group !== 'internal' && l.variable !== 'C'), dates = (l: { entries?: object }) => Object.keys(l.entries!);
+  beforeAll(async () => { f = await makePackage(pack, undefined, 'v1.1'); });
+  it('selects the primary version from the method object, whatever the study configuration says', () => {
+    for (const study of [STUDY, null]) { const a = at({}, study); expect(a.issues).toEqual([]); expect(a.view.method).toBe(NEW); expect(a.methods.map((m) => [m.version, m.role, m.source])).toEqual([[NEW, 'primary', 'package'], [OLD, 'legacy', 'package'], [NEW, 'sensitivity', 'package']]); }
+    expect(at().manifest.fireDate).toBe('2025-03-25');
+  });
+  it('keeps the recalculation apart although its coefficients are those of the primary version', () => {
+    const a = at(), s = a.methods.find((m) => m.role === 'sensitivity')!; expect(s.id).not.toBe(NEW); expect(s.alpha).toBe(a.methods[0].alpha);
+    expect(results(a, s.id)).toHaveLength(3); for (const l of a.manifest.layers.filter((x) => x.method)) expect(new Set(Object.values(l.entries!).map((e) => e.series)).size, l.id).toBe(1);
+  });
+  it('fills the pages from the monthly series and leaves single dates apart', () => {
+    const a = at(), main = a.manifest.layers.find((l) => l.id === 'rusle_a')!, all = results(a, NEW), used = SCENES.filter(([, v]) => v >= 0.7).map(([d]) => d);
+    expect(dates(main)).toEqual(used); expect(main.rSource).toBe('dynamic844'); expect(main.unit).toBe('t ha⁻¹ / 90 d'); expect(all.map((l) => [l.variable, dates(l).length]).sort()).toEqual([['A', 3], ['A_dynamic', used.length], ['A_fixed', used.length]]); expect(all.find((l) => l.variable === 'A')!.title.en).toContain('(PRE, POST, AFTER)');
+    expect(Object.values(all.find((l) => l.variable === 'A_fixed')!.entries!)[0].r).toBe(4000);
+  });
+  it('tells reproduced results from extensions, apart from quality and role', () => {
+    const e = at().manifest.layers.find((l) => l.id === 'rusle_a')!.entries!; expect(e['2024-07-10'].origin).toBe('derived_extension_v1_1'); expect(e['2025-09-05'].origin).toBe('existing_reconstructed'); expect(e['2024-07-10'].quality).toBe(e['2025-09-05'].quality); expect(e['2025-09-05'].processed).toBe('2026-12-01');
+  });
+  it('holds back results with an unconfirmed method', async () => {
+    const g = await makePackage(path.join(dir, 'open.tar.gz'), (x) => edit(x, 'manifest/layers.json', (m: { layers: ContractLayer[] }) => { m.layers.find((l) => l.id === 'rusle_c_primary_20240710')!.method!.model_role = 'unresolved'; }), 'v1.1'), a = adapt({}, null, g);
+    expect(a.withheld).toEqual(['rusle_c_primary_20240710']); expect(a.view.method).toBe(NEW); expect(a.manifest.layers.find((l) => l.id === 'c_factor')!.entries!['2024-07-10']).toBeUndefined();
+  });
+  it('keeps the two analysis sets apart', () => { const s = readAnalysisSets(json('statistics/c_factor_versions.json', f))!; expect(s.sets.map((x) => [x.id, x.pixels])).toEqual([['fixed', 111], ['dynamic', 222]]); expect(s.sets[1].rows[0]).toMatchObject({ r: 1300, fixed: 20, dynamic: 8 }); expect(readAnalysisSets(null)).toBeNull(); });
+  it('gives the scenario table to the legacy version', () => expect(scenarioMethod(json('statistics/rusle_scenarios.json', f), json('manifest/layers.json', f).layers, null)).toBe(OLD));
+  it('refuses a series that mixes method versions', async () => {
+    const bad = path.join(dir, 'mixed.tar.gz'); await makePackage(bad, (x) => edit(x, 'manifest/layers.json', (m: { layers: ContractLayer[] }) => { m.layers.find((l) => l.id === 'rusle_c_primary_20240710')!.method!.model_role = 'legacy'; }), 'v1.1');
+    expect(script('import', bad).out).toContain('mixes method versions');
+  });
+  it('imports v1.1 with its own digest list over v1, and goes back', () => {
+    const box = path.join(dir, 'delivery11'), cfg = path.join(home, 'config'), version = () => JSON.parse(readFileSync(path.join(home, 'web_dataset/manifest/dataset.json'), 'utf8')).version; mkdirSync(box); mkdirSync(cfg, { recursive: true });
+    const sha = (p: string) => createHash('sha256').update(readFileSync(p)).digest('hex'), name = path.basename(pack);
+    cpSync(pack, path.join(box, name)); cpSync(good, path.join(box, path.basename(good))); writeFileSync(path.join(box, 'SHA256SUMS'), `${sha(good)}  ${path.basename(good)}\n`); writeFileSync(path.join(box, 'SHA256SUMS_v1_1'), `${sha(pack)}  ${name}\n`);
+    expect(script('import', path.join(box, path.basename(good))).out).toContain('matches SHA256SUMS\n'); expect(version()).toBe('v1');
+    // The installed expected.json has the old form. It keeps its v1 counts and gains those of v1.1.
+    const n = json('manifest/layers.json', f).layers.length; writeFileSync(path.join(cfg, 'expected.json'), '{"layers":1}'); writeFileSync(path.join(cfg, 'study.json'), JSON.stringify(STUDY)); writeFileSync(path.join(box, 'expected.json'), JSON.stringify({ v1: { layers: 2 }, 'v1.1': { layers: n } }));
+    const r = script('connect', box); expect(r.ok, r.out).toBe(true); expect(r.out).toContain('matches SHA256SUMS_v1_1'); expect(r.out).toContain('the package names their method. The package is used'); expect(r.out).toContain('dataset v1.1 was compared'); expect(r.out).not.toContain('expected.json gives'); expect(version()).toBe('v1.1');
+    expect(JSON.parse(readFileSync(path.join(cfg, 'expected.json'), 'utf8'))).toEqual({ v1: { layers: 1 }, 'v1.1': { layers: n } }); expect(JSON.parse(readFileSync(path.join(cfg, 'study.json'), 'utf8'))).toEqual(STUDY);
+    expect(script('rollback').out).toContain(path.basename(good)); expect(version()).toBe('v1'); expect(script('validate').ok).toBe(true); expect(script('rollback').ok).toBe(true); expect(version()).toBe('v1.1');
+    writeFileSync(path.join(box, 'SHA256SUMS_v1_1'), `${'0'.repeat(64)}  ${name}\n`); expect(script('connect', box).ok).toBe(false); expect(version()).toBe('v1.1');
+    rmSync(cfg, { recursive: true });
+  });
+  it('picks the newest version by number', () => { expect(['x_v1_10.zip', 'x_v1.zip', 'x_v1_9.zip', 'x_v1_1.zip'].sort(byVersion)).toEqual(['x_v1.zip', 'x_v1_1.zip', 'x_v1_9.zip', 'x_v1_10.zip']); });
+});
+
 describe('grid cache', () => {
   const grid = (n: number) => new Float32Array(n);
   it('downloads once for simultaneous requests and stops only when nobody waits', async () => {
@@ -197,6 +243,7 @@ describe('private data stays private', () => {
     expect(studyParameters(d, no)).toHaveLength(4); expect(studyParameters(d, { methodParameters: true, fixedR: true })).toEqual([]);
     expect(studyParameters({ layers: [{ offset: 0, scale: 1, alpha: null }] }, no)).toEqual([]);
     expect(studyParameters({ layers: [{ id: 'rusle_a_90d_x', c_floor: 0.1, R_90_observed: 3 }] }, no)).toHaveLength(3);
+    expect(studyParameters([{ unit: 't ha-1 per 90 d' }, { series_id: 'x_a1p6_v1' }, { method: { any: 1 } }, { r_value: 4000 }, { id: 'rusle_a_fixed844_pre', provenance_id: 'a1b2' }], no)).toHaveLength(4);
   });
   it('keeps parameters out of the public configuration', () => {
     const j = (p: string) => JSON.parse(readFileSync(p, 'utf8'));

@@ -9,7 +9,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameS
 import path from 'node:path';
 import { unzipSync } from 'fflate';
 import * as tar from 'tar';
-import { isInside, privateDir, readSums, ROOT, sha256, walk } from './lib.mjs';
+import { isInside, privateDir, readSums, ROOT, sha256, sumFiles, walk } from './lib.mjs';
 import { report, validateDataset } from './validate.mjs';
 
 const fail = (m) => { console.error(m); process.exit(1); };
@@ -21,11 +21,12 @@ if (isInside(path.join(ROOT, 'public'), home) || isInside(path.join(ROOT, 'dist'
 
 mkdirSync(home, { recursive: true });
 // The list next to the archive comes with the delivery. The one in data_private/ is kept from an earlier import.
-const digest = sha256(archive), beside = path.join(path.dirname(archive), 'SHA256SUMS'), kept = path.join(home, 'SHA256SUMS'), list = [beside, kept].find((f) => existsSync(f) && readSums(f).has(path.basename(archive)));
+const digest = sha256(archive), list = [...sumFiles(path.dirname(archive)), ...sumFiles(home)].find((f) => readSums(f).has(path.basename(archive)));
 if (list) {
-  if (readSums(list).get(path.basename(archive)) !== digest) fail(`Refused: the SHA-256 of ${path.basename(archive)} differs from SHA256SUMS. Nothing was imported.`);
-  console.log(`SHA-256 of ${path.basename(archive)} matches SHA256SUMS`);
-  if (list !== kept) copyFileSync(list, kept);
+  if (readSums(list).get(path.basename(archive)) !== digest) fail(`Refused: the SHA-256 of ${path.basename(archive)} differs from ${path.basename(list)}. Nothing was imported.`);
+  console.log(`SHA-256 of ${path.basename(archive)} matches ${path.basename(list)}`);
+  const kept = path.join(home, path.basename(list));
+  if (path.resolve(list) !== kept) { rmSync(kept, { force: true }); copyFileSync(list, kept); }
 } else console.warn(`  warning  no SHA256SUMS entry for ${path.basename(archive)}, so the archive itself was not verified`);
 const tmp = mkdtempSync(path.join(home, '.import-'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
@@ -51,7 +52,9 @@ const manifest = files.filter((f) => /[\\/]manifest[\\/]dataset\.json$/.test(f))
 function swap(from, name) {
   const to = path.join(home, name), old = `${to}.previous`;
   rmSync(old, { recursive: true, force: true });
+  rmSync(`${old}.import.json`, { force: true });
   if (existsSync(to)) renameSync(to, old);
+  if (existsSync(`${to}.import.json`)) renameSync(`${to}.import.json`, `${old}.import.json`);
   renameSync(from, to);
   writeFileSync(path.join(home, `${name}.import.json`), `${JSON.stringify({ archive: path.basename(archive), sha256: digest, files: walk(to).length, importedAt: new Date().toISOString() }, null, 2)}\n`);
   console.log(`Imported ${path.basename(archive)} (sha256 ${digest.slice(0, 12)}…) into ${path.relative(ROOT, to)}`);
@@ -62,7 +65,8 @@ if (manifest) {
   report(result);
   if (result.errors.length) fail('Import stopped. The dataset that was installed before is unchanged.');
   swap(root, 'web_dataset');
-  console.log('Next: npm run dev (the private dataset is only served to localhost)');
+  for (const m of result.compatibility) console.log(`  ${m}`);
+  console.log('To go back: npm run data:rollback. Next: npm run dev (the private dataset is only served to localhost)');
 } else if (/pipeline/i.test(path.basename(archive)) || files.some((f) => f.endsWith('.py'))) {
   const only = path.join(tmp, 'content');
   if (files.length) { mkdirSync(only); for (const f of files) { const to = path.join(only, path.relative(tmp, f)); mkdirSync(path.dirname(to), { recursive: true }); copyFileSync(f, to); } }

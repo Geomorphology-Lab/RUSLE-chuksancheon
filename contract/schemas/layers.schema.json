@@ -438,6 +438,102 @@
                 ]
               }
             }
+          },
+          "product_origin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              null,
+              "existing_research_output",
+              "existing_reconstructed",
+              "derived_from_existing_legacy",
+              "derived_recomputation_v1_1",
+              "derived_extension_v1_1"
+            ]
+          },
+          "method": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "method_version",
+              "alpha",
+              "beta",
+              "c_floor",
+              "c_max",
+              "r_method",
+              "r_value",
+              "source_ndvi",
+              "source_mask",
+              "processing_date",
+              "validation_status",
+              "provenance_id",
+              "model_role"
+            ],
+            "properties": {
+              "method_version": {
+                "type": "string"
+              },
+              "alpha": {
+                "type": "number"
+              },
+              "beta": {
+                "type": "number"
+              },
+              "c_floor": {
+                "type": "number"
+              },
+              "c_max": {
+                "type": "number"
+              },
+              "r_method": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "r_value": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "source_ndvi": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_mask": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "processing_date": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "validation_status": {
+                "type": "string"
+              },
+              "provenance_id": {
+                "type": "string"
+              },
+              "model_role": {
+                "enum": [
+                  "primary",
+                  "legacy",
+                  "sensitivity",
+                  "unresolved"
+                ]
+              }
+            }
           }
         }
       }

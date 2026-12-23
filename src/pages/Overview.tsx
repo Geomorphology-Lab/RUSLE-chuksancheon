@@ -34,18 +34,18 @@ export default function Overview() {
   const anomaly = useStats('ndvi_anomaly', date).stats?.mean, a = useStats('rusle_a', date).stats?.mean ?? o?.a;
   const cov = d.manifest.dates.find((x) => x.date === date)?.coveragePct, latest = d.manifest.latestValid;
   const fire = d.manifest.fireDate ?? project.wildfire.date, version = useMethods().find((m) => m.id === d.contract?.view.method);
-  const basin = tx('Basin mean', '유역 평균');
+  const basin = tx('Basin mean', '유역 평균'), unitA = d.manifest.layers.find((l) => l.id === 'rusle_a')?.unit ?? 't ha⁻¹ yr⁻¹';
   return (
     <>
       <h1 className="sr-only">{tx('Overview', '개요')}</h1>
       <div className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4 2xl:grid-cols-8">
-        <Kpi label={tx('Latest valid observation', '최근 유효 관측')} value={latest ?? NONE} sub={project.satellite} />
-        <Kpi label={tx('Days since wildfire', '산불 후 경과일')} value={date ? num(daysBetween(fire, date), 0, true) : NONE} sub={`${tx('Fire', '산불')} ${fire}${d.manifest.fireDate || project.wildfire.verified ? '' : tx(' (to confirm)', ' (확인 필요)')}`} />
+        <Kpi label={d.synthetic ? tx('Last demo date', '데모 마지막 날짜') : tx('Latest valid observation', '최근 유효 관측')} value={latest ?? NONE} sub={d.synthetic ? tx('Synthetic scene', '합성 장면') : project.satellite} />
+        <Kpi label={tx('Days since wildfire', '산불 후 경과일')} value={date ? num(daysBetween(fire, date), 0, true) : NONE} sub={<>{tx('Wildfire Reference Date', '산불 기준일')} <span className="whitespace-nowrap">{fire}</span></>} />
         <Kpi label={tx('Mean NDVI', '평균 NDVI')} value={num(ndvi, 3)} sub={basin} />
         <Kpi label={tx('Mean NDMI', '평균 NDMI')} value={num(ndmi, 3)} sub={basin} />
         <Kpi label={tx('NDVI anomaly', 'NDVI 편차')} value={num(anomaly, 3, true)} sub={tx('vs. 2019–2024 same month', '2019–2024 동월 대비')} />
         <Kpi label={tx('Rainfall erosivity (R)', '강우침식능인자 (R)')} value={num(d.rasters.rValue(date, 'date'), 0)} unit={d.contract ? 'MJ mm ha⁻¹ h⁻¹' : 'MJ mm ha⁻¹ h⁻¹ yr⁻¹'} sub={windowText(d.rFactor, tx)} />
-        <Kpi label={tx('Estimated soil loss (A)', '추정 토양유실량 (A)')} value={num(a, 1)} unit="t ha⁻¹ yr⁻¹" sub={version ? version.label : tx('RUSLE, basin mean', 'RUSLE, 유역 평균')} missing={d.contract && !version ? tx('Default version pending', '기본 버전 미확정') : undefined} />
+        <Kpi label={tx('Estimated soil loss (A)', '추정 토양유실량 (A)')} value={num(a, 1)} unit={unitA} sub={version ? version.label : tx('RUSLE, basin mean', 'RUSLE, 유역 평균')} missing={d.contract && !version ? tx('Default version pending', '기본 버전 미확정') : undefined} />
         <Kpi label={tx('Valid pixel coverage', '유효 픽셀 비율')} value={num(cov, 1)} unit="%" sub={`${tx('Minimum', '기준')} ${qaqc.minimumValidBasinCoveragePct}%`} />
       </div>
 
@@ -83,7 +83,7 @@ function Monitor() {
       { name: tx('Monthly rainfall (mm)', '월강수량 (mm)'), bar: true, digits: 1, data: rain.filter((m) => m.mm !== null).map((m): [number, number] => [day(`${m.key}-15`), m.mm!]) },
       { name: `R, ${windowText(d.rFactor, tx)} (MJ mm ha⁻¹ h⁻¹${d.contract ? '' : ' yr⁻¹'})`, digits: 0, data: Object.entries(d.rFactor?.byDate ?? {}).map(([k, v]): [number, number] => [day(k), v]).sort((p, q) => p[0] - q[0]) },
       { name: 'NDVI', digits: 3, data: of('ndvi') }, { name: 'NDMI', digits: 3, data: of('ndmi') }, { name: 'NBR', digits: 3, data: of('nbr') },
-      { name: tx('C factor', 'C 인자'), digits: 3, data: d.contract ? of2('c_factor') : of('c') }, { name: 'RUSLE A (t ha⁻¹ yr⁻¹)', digits: 1, data: d.contract ? of2('rusle_a') : of('a') },
+      { name: tx('C factor', 'C 인자'), digits: 3, data: d.contract ? of2('c_factor') : of('c') }, { name: `RUSLE A (${d.manifest.layers.find((l) => l.id === 'rusle_a')?.unit ?? 't ha⁻¹ yr⁻¹'})`, digits: 1, data: d.contract ? of2('rusle_a') : of('a') },
     ].filter((r) => r.data.length);
   }, [d, tx]);
 

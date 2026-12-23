@@ -2,7 +2,9 @@
 
 영덕군 축산천 유역의 산불 후 식생 회복과 토양침식을 보는 연구용 웹 GIS 대시보드입니다. Sentinel-2 L2A와 기상청 AWS 844 자료를 20 m 격자(EPSG:32652)에서 다룹니다.
 
-> **현재 상태:** 저장소에는 가상 유역의 합성 자료(DEMO DATA)만 있습니다. 실제 연구자료는 각자의 컴퓨터에서만 연결해 봅니다. RUSLE 결과의 기본 방법 버전은 v1.1 검증이 끝날 때까지 정하지 않습니다. 외부 API는 연결되지 않았습니다.
+> **현재 상태:** 저장소에는 가상 유역의 합성 자료(DEMO DATA)만 있습니다. 실제 연구자료는 각자의 컴퓨터에서만 연결해 봅니다. 외부 API와 자동 갱신은 연결되지 않았습니다.
+
+공개 데모: https://geomorphology-lab.github.io/RUSLE-chuksancheon/
 
 ## 로컬 실행
 
@@ -26,6 +28,7 @@ npm run dev
 | `npm run data:connect -- <폴더>` | 전달받은 파일을 한 번에 설치 |
 | `npm run data:import -- <파일>` | 파일 하나 설치 |
 | `npm run data:validate` | 설치된 자료 검사 |
+| `npm run data:rollback` | 직전 패키지로 되돌리기. 한 번 더 실행하면 원래대로 |
 | `npm run test:real` | 설치된 실제 자료를 Rasterio와 비교 |
 | `npm run data:publish -- --dry-run` | 공개될 파일 미리보기 |
 | `npm run audit:public` | push 전 전체 커밋 이력의 비공개 정보 검사 |
@@ -50,7 +53,7 @@ bash pipeline/demo/build.sh
 
 전달받은 파일을 한 폴더에 두고 `npm run data:connect -- <폴더>`를 실행합니다. 자료는 Git에서 제외된 `data_private/`에 저장되고 localhost 개발 서버에서만 보입니다.
 
-- `chuksancheon_web_dataset_private_v1.tar.gz`, `data_contract_v1.zip`, `chuksancheon_pipeline_v1.tar.gz`, `SHA256SUMS`
+- `chuksancheon_web_dataset_private_v1_1.tar.gz`, `data_contract_v1_1.zip`, `chuksancheon_pipeline_v1_1.tar.gz`, `SHA256SUMS_v1_1`. v1 파일(`SHA256SUMS`)도 그대로 설치됩니다.
 - `study.json`: 연구 매개변수와 방법 버전. 형식은 `config/study.example.json`. 있으면 `expected.json`(실제 자료 검사용 개수)과 `audit.json`(push 전 검사 패턴)도 함께
 
 절차, 형식, 임시 규격과의 차이는 [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md)에 있습니다.
@@ -84,6 +87,15 @@ data_private/   비공개 연구자료와 연구 매개변수, Git 제외
 
 승인된 production 자료가 없으면 데모가 표시됩니다. 데모도 빼려면 변수 `VITE_DATA_MODE`를 `production`으로 둡니다.
 
+### 데모를 공개 자료로 바꾸기
+
+연구자료 공개를 승인한 뒤에만 진행합니다.
+
+1. `config/publication.json`에서 `productionApproved`와 공개할 변수, 계수, 값 파일 항목을 승인합니다.
+2. `npm run data:publish -- --dry-run`으로 공개될 파일을 확인하고 `--dry-run` 없이 실행합니다. `public/data/production/`에 복사됩니다.
+3. `npm run build`와 `npm run audit:public`을 통과시킨 뒤 `main`에 반영합니다.
+4. `VITE_DATA_MODE`가 `auto`이면 공개 자료가 먼저 표시됩니다. 데모를 빼려면 `production`으로 바꿉니다.
+
 ## 자동화
 
 두 갱신 작업은 꺼져 있습니다. 인증정보를 연결한 뒤 워크플로 파일의 `schedule` 주석을 풀고 변수를 켜야 실행됩니다. 이 저장소는 공개이므로 원자료는 별도 **비공개 저장소**에 두고 읽습니다. 그 저장소 최상위에 `source/catalog.json`과 `config/study.json`이 있어야 합니다.
@@ -113,17 +125,15 @@ data_private/   비공개 연구자료와 연구 매개변수, Git 제외
 - 9개 화면, 영어·한국어 전환, 데스크톱·태블릿·모바일
 - 지도: 레이어 45종, 시점 이동과 재생, 전후 비교, 픽셀 조회, 폴리곤 통계, 범례 필터, PNG·CSV·GeoTIFF
 - R × C 시나리오 16종, 고정 R 비교, 피해등급별 통계
-- 실제 계약(v1) 연결: 시계열·유효면적 기준 전환, 레이어 정보, GeoTIFF 픽셀 조회, 시간 강수
-- 방법 버전: 역할과 계수 표시, 버전별 필터, 같은 지도에서 두 버전 비교
+- 실제 계약(v1, v1.1) 연결: 시계열·유효면적 기준 전환, 레이어 정보, GeoTIFF 픽셀 조회, 시간 강수
+- 방법 버전: 역할과 계수 표시, 버전별 필터, 같은 지도에서 두 버전 비교, 기존 연구 재현과 파이프라인 확장 구분
 - 패키지 설치·검사·공개 명령
 - 비공개 자료 유출 방지와 자동 테스트
 
 ## 아직 되지 않은 것
 
-- RUSLE 기본 버전: v1.1 패키지의 검증 결과를 기다립니다.
 - 실제 자료의 공개 범위: 승인된 항목이 없습니다.
-- 산불 발생일(2025-03-25): 확인이 필요합니다.
 - Google Earth Engine과 기상청 API: 실제 인증정보로 실행한 적이 없습니다.
 - R 자동 갱신: 1분 강수 자료원이 필요합니다.
 - 누적 식생 결손의 자동 계산: 꺼져 있습니다. 패키지에 포함된 결과만 표시합니다.
-- GitHub Pages 배포와 Actions 실행: 아직 하지 않았습니다.
+- 2025-03-25는 산불 기준일입니다. 발화일이나 유역 도달일이 아닙니다.

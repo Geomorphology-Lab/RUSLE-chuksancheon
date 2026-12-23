@@ -25,7 +25,7 @@ A는 면상·세류 침식에 의한 **잠재 토양유실량 추정치**이며 
 
 ## 방법 버전
 
-C 계수가 다른 결과는 방법 버전으로 구분하고 섞지 않습니다. 역할(`model_role`)은 연구에서의 우선순위, 품질 상태(`quality_status`)는 파일 검사 결과입니다. 규칙은 [DATA_CONTRACT.md](DATA_CONTRACT.md#방법-버전-v11-준비)에 있습니다.
+C 계수가 다른 결과는 방법 버전으로 구분하고 섞지 않습니다. 역할(`model_role`)은 연구에서의 우선순위, 품질 상태(`quality_status`)는 파일 검사 결과입니다. 규칙은 [DATA_CONTRACT.md](DATA_CONTRACT.md#방법-버전)에 있습니다.
 
 ## 설정의 세 계층
 

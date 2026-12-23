@@ -1,7 +1,7 @@
 import type { StudyConfig } from '@/types/data';
 import { GridCache } from '@/utils/gridCache';
 import { RasterStore } from '@/utils/raster';
-import { adaptWebDataset, readDaily, readEvents, readGroups, readScenarios, readSites, scenarioMethod, type ViewOptions } from '../contract/adapter';
+import { adaptWebDataset, readDaily, readAnalysisSets, readEvents, readGroups, readScenarios, readSites, scenarioMethod, type ViewOptions } from '../contract/adapter';
 import { decode } from '../contract/decoder';
 import { CORE_FILES, rollingPath, type ContractLayer, type CoreFiles, valueSpec } from '../contract/types';
 import { get, type DataProvider, type Dataset, type LazyTables, type SourceMode } from '../provider';
@@ -33,6 +33,7 @@ export async function loadWebDataset(mode: SourceMode, base: string): Promise<Da
   };
   const [core, study] = await Promise.all([Promise.all(CORE_FILES.map(async (p) => [p, await read(p)] as const)), (mode === 'private' ? read('study-config.json') : null) as Promise<StudyConfig | null> | null]);
   const files = Object.fromEntries(core) as CoreFiles, rolling = rollingPath(files['manifest/dataset.json']);
+  const statistics = (files['manifest/dataset.json'] as { files?: { statistics?: string[] } } | null)?.files?.statistics ?? [];
   // Site values are only read from the local private package, and only when it lists them.
   const listed = (files['manifest/dataset.json'] as { files?: { sites_restricted?: string[] } } | null)?.files?.sites_restricted ?? [], restricted = (p: string) => (mode === 'private' && listed.includes(p) ? read(p) : null);
   const [moving, sites, siteSeries] = await Promise.all([rolling ? read(rolling) : null, restricted('sites/sites.json'), restricted('sites/site_timeseries.json')]);
@@ -52,12 +53,13 @@ export async function loadWebDataset(mode: SourceMode, base: string): Promise<Da
       events: async () => readEvents(await table('meteorology/events.json')),
       groups: async () => readGroups(await Promise.all([table('timeseries/severity.json'), table('timeseries/forest.json'), table('timeseries/terrain.json')]), a.view),
       scenarios: async () => { const f = await table('statistics/rusle_scenarios.json'); return readScenarios(f, scenarioMethod(f, entries, study)); },
+      analysis: async () => (statistics.includes('statistics/c_factor_versions.json') ? readAnalysisSets(await table('statistics/c_factor_versions.json')) : null),
       hourly: async (year) => { const f = (await table(`meteorology/hourly/aws844_${year}.json`)) as { data?: [string, number | null, number][] } | null; return f?.data ? { year, rows: f.data } : null; },
     };
     return {
       mode, key, base, synthetic: a.synthetic, minCoverage: 0, manifest: a.manifest, rasters, boundary: a.boundary, streams: a.streams, indices: a.indices, rain: null, rainTotals: a.rainTotals, rFactor: a.rFactor,
       sites: siteFile, survey: null, qa: null, provenance: null, issues: a.issues, study, documents, lazy,
-      contract: { view: a.view, scenes: a.scenes, series: a.series, methods: a.methods, empty: a.empty, hourlyYears: first && last ? Array.from({ length: last - first + 1 }, (_, i) => last - i) : [] },
+      contract: { view: a.view, scenes: a.scenes, series: a.series, methods: a.methods, empty: a.empty, withheld: a.withheld, hourlyYears: first && last ? Array.from({ length: last - first + 1 }, (_, i) => last - i) : [] },
       withView: build,
     };
   };

@@ -61,7 +61,7 @@ export function useGrids(ids: [string, string][]): Async<Grid[]> {
 }
 
 /** A larger table, loaded the first time a page needs it. */
-export function useTable<K extends 'daily' | 'events' | 'groups' | 'scenarios'>(name: K): Async<Awaited<ReturnType<LazyTables[K]>>> {
+export function useTable<K extends 'daily' | 'events' | 'groups' | 'scenarios' | 'analysis'>(name: K): Async<Awaited<ReturnType<LazyTables[K]>>> {
   const d = useData();
   return useAsync(`${d.key}|${name}`, () => d.lazy[name]() as Promise<Awaited<ReturnType<LazyTables[K]>>>);
 }

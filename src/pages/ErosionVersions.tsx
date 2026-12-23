@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { EChart, type Option } from '@/charts/EChart';
 import { base, legend, padStart, refLine, timeAxis, tipHead, tipRow, tooltip, valueAxis } from '@/charts/theme';
 import { useCsv, useStudyMarks, withGaps } from '@/components/common';
-import { coefficients, LayerInfo, MethodTable, RoleBadge, rText, useMethods } from '@/components/contract';
+import { coefficients, isExtension, LayerInfo, MethodTable, originText, RoleBadge, rText, useMethods } from '@/components/contract';
 import { StatsTable } from '@/components/StatsTable';
-import { CsvButton, Field, KeyValue, Loading, Note, Panel, Unavailable } from '@/components/ui';
+import { CsvButton, Field, KeyValue, Loading, Note, Panel, Segmented, Unavailable } from '@/components/ui';
 import { useData, useTable } from '@/hooks/data';
 import { useTx } from '@/i18n';
 import { LazyMap } from '@/maps/LazyMap';
@@ -18,8 +18,10 @@ const SCENARIO: Partial<Record<RSource, RegExp>> = { fixed844: /^fixed/i, dynami
 const COLOR: Record<RSource, string> = { fixed844: SERIES[1], dynamic844: SERIES[0], idw: SERIES[2], event: SERIES[3], other: SERIES[4] };
 const PERIOD = ['PRE', 'POST', 'AFTER'] as const;
 
-/** Soil loss maps of one version, one layer per kind of R. */
-const useSoilLoss = (method: string | null): Layer[] => { const d = useData(); return useMemo(() => d.manifest.layers.filter((l) => l.group !== 'internal' && l.method === method && l.temporal === 'dated' && l.variable !== 'C'), [d, method]); };
+type Origin = 'all' | 'research' | 'extension';
+/** Soil loss maps of one version, one layer per kind of R. Single dates that a series of the same R repeats are left to the Map Explorer. */
+const useSoilLoss = (method: string | null): Layer[] => { const d = useData(); return useMemo(() => { const all = d.manifest.layers.filter((l) => l.group !== 'internal' && l.method === method && l.temporal === 'dated' && l.variable !== 'C'), n = (l: Layer) => Object.keys(l.entries!); return all.filter((l) => !all.some((m) => m !== l && m.rSource === l.rSource && n(m).length > n(l).length && n(l).every((k) => m.entries![k]))); }, [d, method]); };
+const originOf = (layers: Layer[], date: string) => layers.map((l) => l.entries?.[date]?.origin).find(Boolean) ?? null;
 const datesOf = (layers: Layer[]) => [...new Set(layers.flatMap((l) => Object.keys(l.entries ?? {})))].sort();
 const meanOf = (l: Layer, date: string) => l.asset?.statistics?.[date]?.mean;
 
@@ -34,6 +36,7 @@ export function ErosionVersions() {
       </Panel>
       {pick && <Results key={pick.id} method={pick} />}
       <Versions />
+      <AnalysisSets />
     </>
   );
 }
@@ -41,19 +44,21 @@ export function ErosionVersions() {
 const unitsOf = (layers: Layer[]) => [...new Set(layers.map((l) => l.unit ?? '–'))].join(', ');
 
 function Results({ method }: { method: MethodVersion }) {
-  const tx = useTx(), d = useData(), csv = useCsv(), layers = useSoilLoss(method.id), dates = datesOf(layers);
-  const [sel, setSel] = useState<[string, string] | null>(null), layer = layers.find((l) => l.id === sel?.[0]) ?? layers[0], date = sel?.[1] ?? dates.at(-1) ?? '';
+  const tx = useTx(), d = useData(), csv = useCsv(), layers = useSoilLoss(method.id), [origin, setOrigin] = useState<Origin>('all'), every = datesOf(layers), ext = every.filter((x) => isExtension(originOf(layers, x)));
+  const dates = useMemo(() => datesOf(layers).filter((x) => origin === 'all' || isExtension(originOf(layers, x)) === (origin === 'extension')), [layers, origin]);
+  const [sel, setSel] = useState<[string, string] | null>(null), layer = layers.find((l) => l.id === sel?.[0]) ?? layers[0], date = sel && dates.includes(sel[1]) ? sel[1] : (dates.at(-1) ?? '');
   if (!layer) return <Panel title={method.label}><Unavailable reason={tx('No soil loss maps in this version.', '이 버전의 토양유실량 지도가 없습니다.')} /></Panel>;
   const colors = breakColors(layer), s = layer.asset!.statistics![date], cond = d.manifest.conditions, name = (x: string) => PERIOD.find((k) => cond[k] === x);
   return (
     <>
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Panel title={<>{tx('Mean soil loss by R and C date', 'R 종류·C 시점별 평균 토양유실량')} <RoleBadge role={method.role} /></>} sub={`${method.label} · ${coefficients(method).map(([k, v]) => `${k} ${v}`).join(', ')}`}
-          actions={<CsvButton onClick={() => csv(`rusle_${method.id}`, ['method_version', 'model_role', 'alpha', 'beta', 'c_floor', 'R_type', 'C_date', 'R', 'mean', 'median', 'sd', 'p95', 'valid_pixels', 'quality_status'],
-            layers.flatMap((l) => Object.entries(l.entries!).map(([k, e]) => { const v = l.asset!.statistics![k]; return [method.id, method.role, method.alpha, method.beta, method.cFloor, l.rSource, k, e.r ?? d.rFactor?.delivered?.find((x) => x.source === l.rSource && (l.rSource === 'fixed844' || x.period?.endsWith(k)) && x.uniform)?.value, v?.mean, v?.median, v?.sd, v?.p95, v?.n, e.quality]; })), [`Unit: ${unitsOf(layers)}. RUSLE model estimate, not measured. As delivered.`])} />}>
+          actions={<CsvButton onClick={() => csv(`rusle_${method.id}`, ['method_version', 'model_role', 'alpha', 'beta', 'c_floor', 'R_type', 'C_date', 'R', 'mean', 'median', 'sd', 'p95', 'valid_pixels', 'quality_status', 'product_origin'],
+            layers.flatMap((l) => Object.entries(l.entries!).filter(([k]) => dates.includes(k)).map(([k, e]) => { const v = l.asset!.statistics![k]; return [method.id, method.role, method.alpha, method.beta, method.cFloor, l.rSource, k, e.r ?? d.rFactor?.delivered?.find((x) => x.source === l.rSource && (l.rSource === 'fixed844' || x.period?.endsWith(k)) && x.uniform)?.value, v?.mean, v?.median, v?.sd, v?.p95, v?.n, e.quality, e.origin]; })), [`Unit: ${unitsOf(layers)}. RUSLE model estimate, not measured. As delivered.`])} />}>
+          {ext.length > 0 && ext.length < every.length && <div className="mb-2 flex flex-wrap items-center gap-2"><Segmented label={tx('Produced by', '산출 구분')} value={origin} onChange={setOrigin} options={[{ value: 'all', label: `${tx('All', '전체')} ${every.length}` }, { value: 'research', label: `${tx('Research results', '기존 연구 재현')} ${every.length - ext.length}` }, { value: 'extension', label: `${tx('Pipeline extension', '파이프라인 확장')} ${ext.length}` }]} /></div>}
           <div className="max-h-[26rem] overflow-auto">
             <table className="w-full border-separate border-spacing-0.5 text-center" data-testid="matrix">
-              <thead><tr><td />{layers.map((l) => <th key={l.id} scope="col" className="px-1 pb-1 text-[12.5px] font-medium">{rText(l.rSource, tx)}</th>)}</tr></thead>
+              <thead><tr><td />{layers.map((l) => <th key={l.id} scope="col" className="px-1 pb-1 text-[12.5px] font-medium">{rText(l.rSource, tx)}</th>)}{ext.length > 0 && <th scope="col" className="px-1 pb-1 text-[12.5px] font-medium">{tx('Produced by', '산출 구분')}</th>}</tr></thead>
               <tbody>{dates.map((x) => (
                 <tr key={x}>
                   <th scope="row" className="whitespace-nowrap pr-2 text-left font-medium">{name(x) && <>C {name(x)} </>}<span className={`num text-[11.5px] font-normal text-muted ${dates.length > 4 ? '' : 'block'}`}>{x}</span></th>
@@ -61,6 +66,7 @@ function Results({ method }: { method: MethodVersion }) {
                     const v = meanOf(l, x), c = v !== undefined ? colors[breakIndex(layer.breaks!, v)] : null, on = l.id === layer.id && x === date, dark = c && c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 < 140;
                     return <td key={l.id} className="p-0"><button type="button" disabled={!c} aria-pressed={on} onClick={() => setSel([l.id, x])} style={{ background: c ? `rgb(${c.join()})` : undefined, color: dark ? '#fff' : undefined }} className={`num w-full border text-[1.05rem] ${dates.length > 4 ? 'h-9' : 'h-16'} ${on ? 'border-navy outline outline-2 outline-navy' : 'border-ink/60'}`}>{num(v, 1)}</button></td>;
                   })}
+                  {ext.length > 0 && <td className="whitespace-nowrap px-1 text-[12px] text-muted">{originText(originOf(layers, x), tx)}</td>}
                 </tr>
               ))}</tbody>
             </table>
@@ -74,7 +80,7 @@ function Results({ method }: { method: MethodVersion }) {
       </div>
       <div className="grid gap-3 xl:grid-cols-2">
         <Groups method={method} layer={layer} date={date} />
-        <History method={method} layers={layers} />
+        <History method={method} layers={layers} dates={dates} />
       </div>
     </>
   );
@@ -105,17 +111,18 @@ function Groups({ method, layer, date }: { method: MethodVersion; layer: Layer; 
   );
 }
 
-function History({ method, layers }: { method: MethodVersion; layers: Layer[] }) {
-  const tx = useTx(), marks = useStudyMarks();
+function History({ method, layers, dates }: { method: MethodVersion; layers: Layer[]; dates: string[] }) {
+  const tx = useTx(), marks = useStudyMarks(), extended = dates.some((x) => isExtension(originOf(layers, x)));
   const option = useMemo<Option>(() => ({
     ...base, legend: legend(), grid: { left: 50, right: 20, top: 58, bottom: 28 }, xAxis: timeAxis({ ...padStart, max: (v: { min: number; max: number }) => v.max + (v.max - v.min) * 0.06 }), yAxis: valueAxis(`A (${unitsOf(layers)})`, { scale: false }),
-    tooltip: { ...tooltip, trigger: 'axis', formatter: (ps: { seriesName: string; value: [number, number | null]; color: string }[]) => tipHead(isoDay(ps[0].value[0])) + ps.filter((p) => p.value[1] !== null).map((p) => tipRow(p.color, p.seriesName, num(p.value[1], 1))).join('') },
-    series: layers.map((l, i) => ({ type: 'line', name: rText(l.rSource, tx), color: COLOR[l.rSource ?? 'other'], symbol: 'circle', symbolSize: 6, connectNulls: false, lineStyle: { width: 2 }, data: withGaps(Object.keys(l.entries!).sort().map((x): [number, number | null] => [day(x), meanOf(l, x) ?? null])),
+    tooltip: { ...tooltip, trigger: 'axis', formatter: (ps: { seriesIndex: number; seriesName: string; value: [number, number | null]; color: string }[]) => { const x = isoDay(ps[0].value[0]); return tipHead(x) + ps.filter((p) => p.value[1] !== null).map((p) => tipRow(COLOR[layers[p.seriesIndex].rSource ?? 'other'], p.seriesName, `${num(p.value[1], 1)} (n = ${num(layers[p.seriesIndex].asset?.statistics?.[x]?.n, 0)})`)).join('') + (extended ? tipRow('transparent', tx('Produced by', '산출 구분'), originText(originOf(layers, x), tx)) : ''); } },
+    series: layers.map((l, i) => ({ type: 'line', name: rText(l.rSource, tx), color: COLOR[l.rSource ?? 'other'], symbol: 'circle', symbolSize: 6, connectNulls: false, lineStyle: { width: 2 }, data: withGaps(dates.filter((x) => l.entries![x]).map((x): [number, number | null] => [day(x), meanOf(l, x) ?? null])).map((v) => (v[1] !== null && isExtension(l.entries![isoDay(v[0])]?.origin) ? { value: v, itemStyle: { color: '#fff', borderColor: COLOR[l.rSource ?? 'other'], borderWidth: 1.5 } } : v)),
       ...(i ? {} : { markLine: { silent: true, symbol: 'none', data: marks.map((m) => refLine(m.x, m.name)) } }) })),
-  }), [layers, marks, tx]);
+  }), [layers, dates, extended, marks, tx]);
   return (
     <Panel title={tx('Mean soil loss over time', '평균 토양유실량 시계열')} sub={tx(`${method.label} only. Lines are not drawn over gaps longer than two months.`, `${method.label} 결과만 표시. 두 달이 넘는 공백은 선으로 잇지 않습니다.`)}>
       <EChart option={option} height={300} label={tx('Mean soil loss over time', '평균 토양유실량 시계열')} />
+      <p className="mt-2 text-[12.5px] text-muted">{extended && tx('Filled: research results. Hollow: later pipeline extension. ', '채운 점은 기존 연구 재현, 빈 점은 이후 파이프라인 확장입니다. ')}{tx('Each mean uses the valid pixels of its own date, so n differs between dates.', '각 평균은 해당 날짜의 유효 픽셀로 계산하므로 날짜마다 n이 다릅니다.')}</p>
     </Panel>
   );
 }
@@ -147,6 +154,26 @@ function Versions() {
           </div>
         </div>
       )}
+    </Panel>
+  );
+}
+
+/** Reference results over fixed pixel sets. They are tables on purpose: a line through both sets would join means of different pixels. */
+function AnalysisSets() {
+  const tx = useTx(), d = useData(), { data: f } = useTable('analysis'), csv = useCsv();
+  if (!f?.sets.length || d.mode !== 'private') return null;
+  const unit = 't ha⁻¹', cell = (v: number | null, k = 1) => <td className="n">{num(v, k)}</td>, head = (xs: string[]) => <thead><tr>{xs.map((x, i) => <th key={x} className={i ? '!text-right' : ''}>{x}</th>)}</tr></thead>;
+  return (
+    <Panel title={tx('Results over common pixels', '공통 픽셀 분석집합')} sub={tx('The two sets cover different pixels. Their means are not compared with each other or joined into one series.', '두 집합은 대상 픽셀이 서로 다릅니다. 평균을 서로 비교하거나 한 시계열로 연결하지 않습니다.')} actions={<CsvButton onClick={() => csv('rusle_analysis_sets', ['set', 'common_pixels', 'period', 'n', 'R', 'ndvi_mean', 'a_fixed_r_mean', 'a_fixed_r_median', 'a_dynamic_r_mean'], f.sets.flatMap((s) => s.rows.map((r) => [s.id, s.pixels, r.period, r.n, r.r, r.ndvi, r.fixed, r.fixedMedian, r.dynamic])))} />}>
+      <div className="grid gap-4 xl:grid-cols-2" data-testid="analysis-sets">{f.sets.map((s) => (
+        <section key={s.id} className="border border-line"><h3 className="border-b border-line bg-sunken px-3 py-1.5 font-medium">{s.id === 'fixed' ? tx('Fixed R, three dates', '고정 R, 세 시점') : tx('Dynamic R, September of each year', '변동 R, 연도별 9월')} <span className="num font-normal text-muted">n = {s.pixels === null ? tx('varies', '행마다 다름') : num(s.pixels, 0)}</span></h3>
+          <div className="overflow-x-auto"><table className="data-table text-[13px]">
+            {s.id === 'fixed' ? head([tx('Period', '시점'), `${tx('Mean', '평균')} (${unit} yr⁻¹)`, `${tx('Median', '중앙값')} (${unit} yr⁻¹)`, tx('Pixels', '픽셀')]) : head([tx('Period', '시점'), 'NDVI', 'R', `${tx('Dynamic R', '변동 R')} (${unit})`, `${tx('Fixed R', '고정 R')} (${unit} yr⁻¹)`, tx('Pixels', '픽셀')])}
+            <tbody>{s.rows.map((r) => <tr key={r.period}><td className="num">{r.period}</td>{s.id === 'fixed' ? <>{cell(r.fixed)}{cell(r.fixedMedian)}</> : <>{cell(r.ndvi, 3)}{cell(r.r, 0)}{cell(r.dynamic)}{cell(r.fixed)}</>}{cell(r.n, 0)}</tr>)}</tbody></table></div>
+        </section>))}</div>
+      {f.sensitivity.length > 0 && <details className="mt-3"><summary>{tx('Sensitivity to the coefficients', '계수 민감도')} ({f.sensitivity.length})</summary><p className="my-1 text-[12.5px] text-muted">{tx('For comparison only. Not part of the main results.', '비교용이며 기본 결과에 포함되지 않습니다.')}</p>
+        <div className="max-h-80 overflow-auto"><table className="data-table text-[13px]">{head([tx('Pixel set', '대상 픽셀'), tx('Period', '시점'), 'α', 'C min', tx('Mean', '평균'), tx('Median', '중앙값'), 'P95', tx('Pixels', '픽셀')])}
+          <tbody>{f.sensitivity.map((r, i) => <tr key={i}><td>{r.mask}</td><td className="n">{r.period}</td><td className="n">{r.alpha}</td><td className="n">{r.cFloor}</td>{cell(r.mean)}{cell(r.median)}{cell(r.p95)}{cell(r.n, 0)}</tr>)}</tbody></table></div></details>}
     </Panel>
   );
 }

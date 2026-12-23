@@ -27,7 +27,6 @@ export interface AppState {
   filters: Record<string, LegendFilter>;
   set: (patch: Partial<Omit<AppState, 'set'>>) => void;
   toggleOverlay: (k: keyof AppState['overlays']) => void;
-  toggleSite: (id: string) => void;
   setFilter: (layer: string, f: LegendFilter | undefined) => void;
 }
 
@@ -38,10 +37,9 @@ export const useApp = create<AppState>()(
     (set) => ({
       lang: 'en', source: null, date: null, layer: 'ndvi', series: 's2_monthly_v1', quality: 'research', method: null, opacity: 0.9,
       overlays: { boundary: true, streams: true, sites: true, photos: false, survey: false, basemap: false },
-      sites: ['WF1', 'WF2', 'WF3'], pixel: null, polygon: [], drawing: false, filters: {},
+      sites: [], pixel: null, polygon: [], drawing: false, filters: {},
       set: (patch) => set(patch),
       toggleOverlay: (k) => set((s) => ({ overlays: { ...s.overlays, [k]: !s.overlays[k] } })),
-      toggleSite: (id) => set((s) => ({ sites: s.sites.includes(id) ? s.sites.filter((x) => x !== id) : s.sites.length < MAX_SITES ? [...s.sites, id] : s.sites })),
       setFilter: (layer, f) => set((s) => {
         const filters = { ...s.filters };
         if (f) filters[layer] = f; else delete filters[layer];
@@ -49,7 +47,7 @@ export const useApp = create<AppState>()(
       }),
     }),
     {
-      name: 'chuksancheon-view', version: 2, storage: createJSONStorage(() => sessionStorage),
+      name: 'chuksancheon-view', version: 3, storage: createJSONStorage(() => sessionStorage),
       partialize: ({ lang, source, date, layer, series, quality, method, opacity, overlays, sites }) => ({ lang, source, date, layer, series, quality, method, opacity, overlays, sites }),
     },
   ),

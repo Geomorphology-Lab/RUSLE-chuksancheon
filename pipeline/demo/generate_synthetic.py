@@ -299,14 +299,14 @@ def main(out: Path) -> None:
         near = cand[np.argmin(((cand - [r, c]) ** 2).sum(1))]
         x, y = w.xy(*near)
         s = float(w.sev[tuple(near)])
-        pts.append({"id": f"WF{n + 1}", "geometry": Point(x + rng.uniform(-6, 6), y + rng.uniform(-6, 6)),
+        pts.append({"id": f"DEMO-{n + 1}", "geometry": Point(x + rng.uniform(-6, 6), y + rng.uniform(-6, 6)),
                     "microbial": json.dumps({"bacteriaShannon": round(6.4 - 1.1 * s + rng.normal(0, .15), 2), "fungiShannon": round(4.3 - 1.3 * s + rng.normal(0, .15), 2),
                                              "bacteriaChao1": int(2900 - 700 * s + rng.normal(0, 90)), "sampledOn": "2025-09-06"})})
     gpd.GeoDataFrame(pts, crs=grid.crs).to_file(out / "sites.geojson", driver="GeoJSON")
     survey = []
     for d_, idx in (("2025-04-19", range(10)), ("2025-09-06", range(10)), ("2026-05-12", (0, 1, 2, 5, 7))):
         for n in idx:
-            survey.append({"id": f"DEMO-{d_}-{n + 1:02d}", "date": d_, "siteId": f"WF{n + 1}", "surveyor": "Demo",
+            survey.append({"id": f"DEMO-{d_}-{n + 1:02d}", "date": d_, "siteId": f"DEMO-{n + 1}", "surveyor": "Demo",
                            "soilMoisturePct": round(float(rng.uniform(9, 31)), 1), "litterDepthCm": round(float(rng.uniform(0, 4)), 1),
                            "groundCoverPct": int(rng.integers(5, 90)), "note": "Synthetic record for interface testing",
                            "photos": ["photos/demo_placeholder.svg"] if n < 3 else []})
@@ -317,7 +317,7 @@ def main(out: Path) -> None:
         '<path d="M0 0L480 320M480 0L0 320" stroke="#c3ccd1"/><rect x="90" y="128" width="300" height="64" fill="#fff"/>'
         '<text x="240" y="156" text-anchor="middle" font-family="sans-serif" font-size="17" fill="#17324d">DEMO PLACEHOLDER</text>'
         '<text x="240" y="178" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#4d5f6e">Not a photograph</text></svg>\n', encoding="utf-8")
-    cat |= {"sites": "sites.geojson", "survey": "survey.json",
+    cat |= {"station": {"network": "Synthetic station", "id": ""}, "sites": "sites.geojson", "survey": "survey.json",
             "publishGeotiff": {"dem": ["static"], "slope": ["static"], "k_factor": ["static"], "ls_factor": ["static"], **{i: ["2025-03-14", "2025-04-08", "2025-09-05"] for i in ("ndvi", "ndmi", "nbr")}}}
     config.write_json(out / "catalog.json", cat, compact=False)
     print(f"Synthetic basin {basin.sum() * 0.0004:.2f} km2, grid {grid.shape}, relief {w.z[basin].min():.0f}-{w.z[basin].max():.0f} m, "

@@ -1,4 +1,4 @@
-import type { EventsFile, GroupsFile, HourlyRain, IndicesFile, Manifest, MethodVersion, Provenance, QaFile, RainFile, RainTotal, RainTotals, RFactorFile, ScenarioFile, Scene, SitesFile, StudyConfig, SurveyFile, Text } from '@/types/data';
+import type { AnalysisSets, EventsFile, GroupsFile, HourlyRain, IndicesFile, Manifest, MethodVersion, Provenance, QaFile, RainFile, RainTotal, RainTotals, RFactorFile, ScenarioFile, Scene, SitesFile, StudyConfig, SurveyFile, Text } from '@/types/data';
 import type { RasterStore } from '@/utils/raster';
 import type { ViewOptions } from './contract/adapter';
 
@@ -11,6 +11,7 @@ export interface LazyTables {
   events(): Promise<EventsFile | null>;
   groups(): Promise<GroupsFile | null>;
   scenarios(): Promise<ScenarioFile | null>;
+  analysis(): Promise<AnalysisSets | null>;
   hourly(year: number): Promise<HourlyRain | null>;
 }
 
@@ -21,6 +22,8 @@ export interface ContractInfo {
   scenes: Scene[];
   series: { id: string; title: Text; count: number }[];
   methods: MethodVersion[]; empty: string[];
+  /** Results whose method the package could not confirm. */
+  withheld: string[];
   /** Years with an hourly file. */
   hourlyYears: number[];
 }

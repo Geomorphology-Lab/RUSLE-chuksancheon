@@ -25,6 +25,14 @@ export function QualityBadge({ status }: { status: string | null }) {
   return <span className={`${tag} ${warn ? 'border-[#d9b44a] bg-[#fff6dc] text-demo-ink' : 'border-line bg-panel text-muted'}`} data-testid="quality">{qualityText(status, tx)}</span>;
 }
 
+/** Who produced a result. Existing research results and later pipeline products are never labelled alike. */
+export const isExtension = (origin: string | null | undefined) => !!origin && origin.startsWith('derived_extension');
+export const originText = (o: string | null | undefined, tx: Tx) => (!o ? NONE : /^existing_research/.test(o) ? tx('Research archive', '기존 연구 결과') : /^existing_recon/.test(o) ? tx('Research result, reproduced', '기존 연구 재현') : /^derived_from/.test(o) ? tx('Derived from the archive', '기존 결과에서 파생') : /^derived_recomp/.test(o) ? tx('Recalculated by the pipeline', '파이프라인 재계산') : isExtension(o) ? tx('Pipeline extension', '파이프라인 확장') : o);
+export function OriginBadge({ origin }: { origin: string | null | undefined }) {
+  const tx = useTx();
+  return origin ? <span className={`${tag} ${isExtension(origin) ? 'border-[#7b5ea7] bg-[#f2ecfa] text-[#553b80]' : 'border-line bg-panel text-muted'}`} data-testid="origin">{originText(origin, tx)}</span> : null;
+}
+
 export function useMethods(): MethodVersion[] { return useData().contract?.methods ?? []; }
 export function useMethodOf(layer: Layer | undefined): MethodVersion | undefined { const all = useMethods(); return all.find((m) => m.id === layer?.method); }
 
@@ -96,7 +104,7 @@ export function CoverageLine() {
 /** General definitions. Coefficients are never written here; they come from the package or the private configuration. */
 const FORMULA: Record<string, string> = {
   NDVI: '(NIR − red) / (NIR + red)', NDMI: '(NIR − SWIR1) / (NIR + SWIR1)', NBR: '(NIR − SWIR2) / (NIR + SWIR2)', dNDVI: 'NDVI − same-month baseline', dNDMI: 'NDMI − same-month baseline', dNBR_raw: 'NBR(PRE) − NBR(POST)', dNBR: 'dNBR − offset',
-  NDVI_baseline: 'median(NDVI, same month, 2019–2024)', NDMI_baseline: 'median(NDMI, same month, 2019–2024)', C: 'exp(−α · NDVI / (β − NDVI))', A: 'R × K × LS × C × P', A_dynamic: 'R × K × LS × C × P', A_event: 'Σ EI30 × K × LS × C(t)', A_ratio: 'A(t2) / A(t1)', delta_A: 'A(t2) − A(t1)',
+  NDVI_baseline: 'median(NDVI, same month, 2019–2024)', NDMI_baseline: 'median(NDMI, same month, 2019–2024)', C: 'exp(−α · NDVI / (β − NDVI))', A: 'R × K × LS × C × P', A_fixed: 'R × K × LS × C × P', A_dynamic: 'R × K × LS × C × P', A_event: 'Σ EI30 × K × LS × C(t)', A_ratio: 'A(t2) / A(t1)', delta_A: 'A(t2) − A(t1)',
   R: 'Σ E × I30', CVD: '∫ max(0, −ΔNDVI) dt', CMD: '∫ max(0, −ΔNDMI) dt', northness: 'cos(aspect)', eastness: 'sin(aspect)', TWI: 'ln(a / tan β)',
 };
 const SOURCE: Record<string, [string, string]> = {
@@ -116,13 +124,14 @@ export function LayerInfo({ layer, date }: { layer: Layer; date: string }) {
   const n = e.basinValidPixels, scene = d.contract?.scenes.find((s) => s.date === date && s.series === e.series), numeric = !!layer.asset?.files[key];
   return (
     <div data-testid="layer-info">
-      <div className="mb-1.5 flex flex-wrap gap-1.5"><QualityBadge status={e.quality} />{m && <RoleBadge role={m.role} />}</div>
+      <div className="mb-1.5 flex flex-wrap gap-1.5"><QualityBadge status={e.quality} />{m && <RoleBadge role={m.role} />}<OriginBadge origin={e.origin} /></div>
       <KeyValue rows={[
         [tx('Source', '자료'), SOURCE[layer.group] ? tx(...SOURCE[layer.group]) : tx(...(SOURCE.erosion))],
         ...(layer.variable && FORMULA[baseVariable(layer.variable)] ? [[tx('Formula', '산정식'), FORMULA[baseVariable(layer.variable)]] as [string, string]] : []),
         ...(layer.rSource ? [[tx('R type', 'R 종류'), rText(layer.rSource, tx)] as [string, string]] : []),
         ...(e.r !== null ? [['R', num(e.r, 0), 'MJ mm ha⁻¹ h⁻¹'] as [string, string, string]] : []),
         ...(m ? [[tx('Method version', '방법 버전'), m.label], ...coefficients(m)] as [string, string][] : []),
+        ...(e.origin ? [[tx('Produced by', '산출 구분'), originText(e.origin, tx)]] as [string, string][] : []), ...(e.processed ? [[tx('Processed', '처리일'), e.processed]] as [string, string][] : []),
         [tx('Date or period', '관측일·기간'), e.date ?? (e.periodStart ? `${e.periodStart} – ${e.periodEnd}` : tx('Static', '고정'))],
         [tx('Unit', '단위'), layer.unit ?? NONE], [tx('Resolution', '해상도'), g ? String(g.transform[0]) : NONE, 'm'],
         [tx('Valid basin pixels', '유역 유효 픽셀'), numeric ? num(n, 0) : NONE], [tx('Valid basin area', '유역 유효면적 비율'), scene?.coverage != null ? num(scene.coverage, 1) : n !== null && g && numeric ? num((100 * n) / g.basinPixels, 1) : NONE, '%'],
@@ -152,7 +161,7 @@ export function MethodTable({ children }: { children?: React.ReactNode }) {
         <thead><tr><th>{tx('Version', '버전')}</th><th>{tx('Role', '역할')}</th>{['α', 'β', 'C min', 'C max'].map((h) => <th key={h} className="!text-right">{h}</th>)}<th className="!text-right">{tx('Maps', '지도 수')}</th><th>{tx('Role set by', '역할 근거')}</th><th /></tr></thead>
         <tbody>{all.map((m) => (
           <tr key={m.id} className={m.id === pick ? 'bg-teal-soft/50' : ''}>
-            <td className="font-medium">{m.label}</td><td><RoleBadge role={m.role} /></td>{coefficients(m).map(([k, v]) => <td key={k} className="n">{v}</td>)}<td className="n">{count(m.id)}</td>
+            <td className="font-medium">{m.label}{m.version !== m.label && m.source === 'package' && <span className="num block text-[11.5px] font-normal text-muted">{m.version}</span>}</td><td><RoleBadge role={m.role} /></td>{coefficients(m).map(([k, v]) => <td key={k} className="n">{v}</td>)}<td className="n">{count(m.id)}</td>
             <td className="min-w-56 text-[12.5px] text-muted">{{ package: tx('Data package', '데이터 패키지'), 'study-config': tx('Private study configuration', '비공개 연구 설정'), none: tx('Not stated', '표기 없음') }[m.source]}{m.note && d.mode === 'private' && <><br />{m.note}</>}</td>
             <td className="text-right"><button type="button" className="btn" aria-pressed={m.id === pick} onClick={() => set({ method: m.id === pick ? 'all' : m.id })}>{m.id === pick ? tx('Clear', '선택 해제') : tx('Show', '보기')}</button></td>
           </tr>

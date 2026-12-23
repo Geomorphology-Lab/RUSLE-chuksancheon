@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "statistics/c_factor_versions.json (v1.1)",
+  "type": "object",
+  "required": [
+    "meta",
+    "fixed_r_targets",
+    "dynamic_september_targets",
+    "existing_monthly_a_reproduction",
+    "nine_scenarios_legacy_vs_primary",
+    "sensitivity_six_settings"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": [
+        "generated_at",
+        "primary",
+        "legacy",
+        "equivalent_ndvi_cap_primary",
+        "units",
+        "note"
+      ],
+      "properties": {
+        "primary": {
+          "type": "object",
+          "required": [
+            "method_version",
+            "alpha",
+            "beta",
+            "c_floor",
+            "c_max",
+            "model_role"
+          ],
+          "properties": {
+            "alpha": {
+              "type": "number"
+            },
+            "beta": {
+              "type": "number"
+            },
+            "c_floor": {
+              "type": "number"
+            },
+            "c_max": {
+              "type": "number"
+            },
+            "model_role": {
+              "const": "primary"
+            }
+          }
+        },
+        "legacy": {
+          "type": "object",
+          "required": [
+            "method_version",
+            "alpha",
+            "c_floor",
+            "model_role"
+          ],
+          "properties": {
+            "alpha": {
+              "type": "number"
+            },
+            "c_floor": {
+              "type": "number"
+            },
+            "model_role": {
+              "const": "legacy"
+            }
+          }
+        },
+        "equivalent_ndvi_cap_primary": {
+          "type": "number"
+        }
+      }
+    },
+    "fixed_r_targets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "period",
+          "n",
+          "mean_A",
+          "median_A",
+          "target_mean",
+          "target_median"
+        ]
+      }
+    },
+    "dynamic_september_targets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "period",
+          "n",
+          "A_fixed_mean",
+          "A_dyn_mean",
+          "NDVI_mean"
+        ]
+      }
+    },
+    "existing_monthly_a_reproduction": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "period",
+          "passed"
+        ]
+      }
+    },
+    "nine_scenarios_legacy_vs_primary": {
+      "type": "array"
+    },
+    "sensitivity_six_settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "mask",
+          "period",
+          "alpha",
+          "c_floor",
+          "n",
+          "C_mean",
+          "A_mean",
+          "A_median",
+          "A_p90",
+          "A_p95",
+          "floor_pixels",
+          "floor_fraction"
+        ]
+      }
+    }
+  }
+}

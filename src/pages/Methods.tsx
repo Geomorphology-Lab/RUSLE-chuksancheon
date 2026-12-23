@@ -24,7 +24,7 @@ export default function Methods() {
     [tx('Soil loss', '토양유실량'), 'A = R × K × LS × C × P, P = 1', ''], [tx('Anomaly', '편차'), tx('Value − pixel median of the same month, 2019–2024', '값 − 픽셀별 동월 중앙값 (2019–2024)'), ''],
     [tx('Cumulative deficit', '누적 결손'), d.synthetic ? tx('Synthetic definition', '합성 정의') : d.contract ? '∫ max(0, −ΔNDVI) dt' : tx('Not confirmed', '확인되지 않음'), 'cumulative_deficit'],
   ];
-  const sources: [string, string, string][] = [
+  const sources: [string, string, string][] = d.synthetic ? [[tx('Demo generator', '데모 생성기'), tx('Every map, series, site and record', '모든 지도, 시계열, 지점, 기록'), tx('Synthetic, no observations', '합성 자료, 관측값 없음')]] : [
     ['Sentinel-2 L2A', tx('NDVI, NDMI, NBR, C, burn severity', 'NDVI, NDMI, NBR, C, 피해등급'), 'Copernicus / Google Earth Engine'],
     [`${project.weatherStation.network} ${project.weatherStation.id}`, tx('Rainfall, R factor', '강수, R 인자'), tx('Korea Meteorological Administration', '기상청')],
     [tx('Study archive', '연구 보관 자료'), tx('DEM, terrain, K, LS, forest type, field data', 'DEM, 지형, K, LS, 임상, 현장 자료'), tx('Research group', '연구진')],
@@ -97,7 +97,7 @@ function Delivered() {
             [tx('Algorithm reconstruction', '알고리즘 재현'), `${methods.filter((x) => x.status.startsWith('confirmed')).length} / ${methods.length} ${tx('confirmed', '확인')}`],
             [tx('Validation', '검증'), `${checks.filter((x) => x.passed).length} / ${checks.length} ${tx('checks passed', '항목 통과')}`],
             [tx('Data processing version', '자료 처리 버전'), `${v.dataset_version ?? NONE}, ${tx('pipeline', '파이프라인')} ${v.pipeline_version ?? NONE}`], [tx('Processed at', '처리 시각'), d.manifest.generatedAt?.slice(0, 16).replace('T', ' ') ?? NONE],
-            [tx('Layers in the package', '패키지 전체 레이어'), String(doc('manifest/dataset.json').counts?.layers ?? NONE)], [tx('Delivered without a valid pixel, not shown', '유효 픽셀이 없어 표시하지 않는 레이어'), String(d.contract.empty.length)], [tx('Available layers in this selection', '현재 선택 조건의 레이어'), `${layers} (${tx(`${values} with values`, `값 포함 ${values}`)})`], ...[...quality].map(([k, c]): [string, string] => [`· ${qualityText(k, tx)}`, String(c)]),
+            [tx('Layers in the package', '패키지 전체 레이어'), String(doc('manifest/dataset.json').counts?.layers ?? NONE)], [tx('Delivered without a valid pixel, not shown', '유효 픽셀이 없어 표시하지 않는 레이어'), String(d.contract.empty.length)], ...(d.contract.withheld.length ? [[tx('Delivered with an unconfirmed method, not shown', '방법이 확인되지 않아 표시하지 않는 레이어'), String(d.contract.withheld.length)]] as [string, string][] : []), [tx('Available layers in this selection', '현재 선택 조건의 레이어'), `${layers} (${tx(`${values} with values`, `값 포함 ${values}`)})`], ...[...quality].map(([k, c]): [string, string] => [`· ${qualityText(k, tx)}`, String(c)]),
           ]} /></div>
         </Panel>
         <Panel flush title={tx('Missing and restricted datasets', '없는 자료 및 제한 자료')}>

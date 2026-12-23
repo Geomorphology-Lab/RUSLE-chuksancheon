@@ -69,10 +69,10 @@ test('erosion: matrix, conditional label and fixed R', async ({ page }) => {
 
 test('sites: selection is shared between pages and compared', async ({ page }) => {
   await open(page, 'sites', 'Sampling Sites');
-  await page.getByTestId('site-picker').getByRole('button', { name: 'WF7' }).click();
-  await expect(page.getByTestId('site-table').getByRole('columnheader', { name: 'WF7' })).toBeVisible();
+  await page.getByTestId('site-picker').getByRole('button', { name: 'DEMO-7' }).click();
+  await expect(page.getByTestId('site-table').getByRole('columnheader', { name: 'DEMO-7' })).toBeVisible();
   await open(page, 'terrain', 'Terrain Analysis'); await open(page, 'sites', 'Sampling Sites');
-  await expect(page.getByTestId('site-picker').getByRole('button', { name: 'WF7' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('site-picker').getByRole('button', { name: 'DEMO-7' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('terrain: every relation draws with every chart type', async ({ page }) => {

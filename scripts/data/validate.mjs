@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import Ajv from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { datasetDir, FILES, isInside, listOf, privateDir, readJson, readSums, REQUIRED, ROLLING, ROOT, sensitive, sha256, walk } from './lib.mjs';
+import { datasetDir, expectedByVersion, FILES, isInside, listOf, OPTIONAL, privateDir, readJson, readSums, REQUIRED, ROLLING, ROOT, sensitive, sha256, studyConfig, walk } from './lib.mjs';
 
 /** The delivered contract wins over the copy in contract/schemas. */
 export function schemaSource() {
@@ -33,11 +33,11 @@ export function validateDataset(root) {
   if (!existsSync(root)) return { errors: [`${root} does not exist. Run: npm run data:import -- <archive>`], warnings, summary: null };
   const schemas = compileSchemas();
   warnings.push(...schemas.problems);
-  if (schemas.kind === 'repository') warnings.push('data_contract_v1 has not been imported, so the schemas in contract/schemas were used');
+  if (schemas.kind === 'repository') warnings.push('No delivered contract has been imported, so the schemas in contract/schemas were used');
 
   const present = walk(root).map((f) => path.relative(root, f).split(path.sep).join('/')), rolling = present.find((f) => ROLLING.test(f));
   if (!rolling) warnings.push('meteorology/rolling_r_<window>.json is missing');
-  for (const [rel, name] of [...Object.entries(FILES), ...(rolling ? [[rolling, 'meteorology_rolling_r']] : [])]) {
+  for (const [rel, name] of [...Object.entries(FILES), ...Object.entries(OPTIONAL).filter(([f]) => present.includes(f)), ...(rolling ? [[rolling, 'meteorology_rolling_r']] : [])]) {
     const file = path.join(root, rel);
     if (!existsSync(file)) { (REQUIRED.includes(rel) ? errors : warnings).push(`${rel} is missing`); continue; }
     try { json[rel] = readJson(file); } catch (e) { errors.push(`${rel} is not valid JSON: ${e.message}`); continue; }
@@ -61,7 +61,7 @@ export function validateDataset(root) {
 
   const layers = listOf(json['manifest/layers.json'], 'layers');
   if (json['manifest/layers.json'] && !layers) errors.push('manifest/layers.json: no layer list found');
-  const ids = new Set(), grids = new Map();
+  const ids = new Set(), grids = new Map(), perSeries = new Map();
   let unnamed = 0;
   for (const l of layers ?? []) {
     const at = `layer ${l.id}`, bad = (m) => errors.push(`${at}: ${m}`);
@@ -90,10 +90,13 @@ export function validateDataset(root) {
       if (l.nodata === 0 && !/class|severity|mask|type|cover/i.test(l.variable ?? '')) bad('nodata = 0 cannot be told apart from a measured zero');
     }
     if (/^k(_factor)?$/i.test(l.variable ?? '') && /cover(age)?/i.test(`${l.id} ${l.values_url}`)) bad('looks like K coverage, not the K factor');
-    if (l.model_role != null && !ROLES.includes(l.model_role)) bad(`unknown model_role ${l.model_role}`);
-    if (/^(C|A|A_dynamic\w*|A_event|A_ratio|delta_A|persistence_type)$/.test(l.variable) && !(l.method_version && l.model_role)) unnamed++;
+    const version = l.method?.method_version ?? l.method_version, role = l.method?.model_role ?? l.model_role;
+    if (role != null && !ROLES.includes(role)) bad(`unknown model_role ${role}`);
+    if (l.series_id && version) perSeries.set(l.series_id, (perSeries.get(l.series_id) ?? new Set()).add(`${version} (${role})`));
+    if (/^(C|A|A_fixed|A_dynamic\w*|A_event|A_ratio|delta_A|persistence_type)$/.test(l.variable) && !(version && role)) unnamed++;
   }
   if (unnamed) warnings.push(`${unnamed} result(s) that depend on the C factor do not state method_version and model_role. They follow method_versions in the private study.json, or are shown as unresolved`);
+  for (const [id, set] of perSeries) if (set.size > 1) errors.push(`series ${id} mixes method versions: ${[...set].join(', ')}`);
   const observations = listOf(json['manifest/observations.json'], 'observations') ?? [], counts = json['manifest/dataset.json']?.counts ?? {}, s2 = counts.sentinel2 ?? {}, ofSeries = (id) => observations.filter((o) => o.series_id === id).length;
   for (const [what, said, found] of [
     ['layers', counts.layers, ids.size], ['scene records', s2.n_scene_records, observations.length], ['monthly scenes', s2.n_monthly, ofSeries('s2_monthly_v1')], ['early April scenes', s2.n_early_april, ofSeries('s2_early_april_v1')],
@@ -103,7 +106,28 @@ export function validateDataset(root) {
   if (grids.size > 1) warnings.push(`values use ${grids.size} different grids; only grids on the same 20 m lattice can be combined`);
   const secret = Object.entries(json).flatMap(([rel, d]) => sensitive(d).map((m) => `${rel} ${m}`));
   if (secret.length) warnings.push(`${secret.length} sensitive value(s), kept private and refused by data:publish. First: ${secret[0]}`);
-  return { errors: [...new Set(errors)], warnings: [...new Set(warnings)], summary: { layers: layers?.length ?? 0, contract: schemas.kind, files: present.length, values: (layers ?? []).filter((l) => l.values_url).length, observations: observations.length, verified, sensitive: secret } };
+  const compatibility = compatible(json['manifest/dataset.json'], layers ?? [], json, warnings);
+  return { compatibility, errors: [...new Set(errors)], warnings: [...new Set(warnings)], summary: { layers: layers?.length ?? 0, contract: schemas.kind, files: present.length, values: (layers ?? []).filter((l) => l.values_url).length, observations: observations.length, verified, sensitive: secret } };
+}
+
+/** Compares the private configuration with the package. The package always wins, so differences are remarks, not errors. */
+function compatible(dataset, layers, json, warnings) {
+  const out = [], version = String(dataset?.version ?? 'v1'), study = existsSync(studyConfig()) ? readJson(studyConfig()) : null, wants = path.join(privateDir(), 'config/expected.json');
+  const named = layers.filter((l) => l.method?.method_version ?? l.method_version), hit = (id, p) => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`).test(id);
+  if (study?.method_versions) {
+    const both = named.filter((l) => study.method_versions.some((m) => m.match?.some((p) => hit(l.id, p))));
+    if (both.length) out.push(`study.json: ${both.length} layer(s) match its method_versions, but the package names their method. The package is used.`);
+    else if (!named.length) out.push(`study.json: names the method of the layers, because dataset ${version} does not.`);
+  }
+  if (existsSync(wants)) {
+    const want = expectedByVersion(readJson(wants))[version];
+    if (!want) out.push(`expected.json: has no block for dataset ${version}, so test:real will not compare counts.`);
+    else for (const [k, v] of [['layers', layers.length], ['values', layers.filter((l) => l.values_url).length], ['observations', listOf(json['manifest/observations.json'], 'observations')?.length], ['events', listOf(json['meteorology/events.json'], 'data')?.length]]) {
+      if (want[k] !== undefined && want[k] !== v) warnings.push(`expected.json gives ${want[k]} ${k} for dataset ${version}, found ${v}`);
+    }
+    if (want) out.push(`expected.json: dataset ${version} was compared.`);
+  }
+  return out;
 }
 
 export function report({ errors, warnings, summary }) {
@@ -118,5 +142,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const r = validateDataset(root);
   console.log(`Validating ${path.relative(ROOT, root) || root}`);
   report(r);
+  for (const m of r.compatibility ?? []) console.log(`  ${m}`);
   process.exitCode = r.errors.length ? 1 : 0;
 }

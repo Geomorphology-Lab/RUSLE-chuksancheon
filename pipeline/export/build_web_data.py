@@ -329,7 +329,7 @@ class Exporter:
         runs = np.split(gap, np.flatnonzero(np.diff(gap) > 1) + 1) if gap.size else []
         wet = np.flatnonzero(np.nan_to_num(v) > 0)
         return self.json("timeseries/rain_hourly.json", {
-            "station": self.project["weatherStation"], "timezone": "Asia/Seoul", "start": start.strftime("%Y-%m-%dT%H:%M"),
+            "station": self.cat.get("station", self.project["weatherStation"]), "timezone": "Asia/Seoul", "start": start.strftime("%Y-%m-%dT%H:%M"),
             "hours": int(hours[-1]) + 1, "wet": [[int(hours[i]), round(float(v[i]), 1)] for i in wet],
             "missing": [[int(hours[g[0]]), int(hours[g[-1]]) + 1] for g in runs], "synthetic": self.demo})
 

@@ -44,7 +44,7 @@ export function AppLayout() {
         {synthetic ? (
           <div role="note" data-testid="demo-banner" className="flex items-center gap-2 border-b border-[#d9b44a] bg-demo px-3 py-1 text-[13px] text-demo-ink">
             <TriangleAlert size={15} className="shrink-0" aria-hidden />
-            <span><strong>DEMO DATA</strong> {tx('Synthetic values in a fictional basin. Not observations of the Chuksancheon watershed.', '가상 유역의 합성 자료입니다. 축산천 유역의 관측 결과가 아닙니다.')}</span>
+            <span><strong>{tx('Demonstration Mode', '데모 모드')} · DEMO DATA</strong> {tx('Synthetic data for interface demonstration.', '화면 시연을 위한 합성 데이터입니다.')} <span className="max-sm:hidden">{tx('Not observations of the Chuksancheon watershed.', '축산천 유역의 관측 결과가 아닙니다.')}</span></span>
           </div>
         ) : manifest.status === 'empty' ? (
           <div role="note" className="border-b border-line bg-panel px-3 py-1 text-[13px]">{tx('No approved research data has been connected yet.', '연결된 연구자료가 아직 없습니다.')}</div>

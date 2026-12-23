@@ -10,8 +10,8 @@
   },
   "wildfire": {
     "date": "2025-03-25",
-    "verified": false,
-    "note": "Assumed date. Confirm before a production release."
+    "verified": true,
+    "note": "Wildfire Reference Date of the study. Not an ignition date and not the arrival date in the basin."
   },
   "referenceDates": {
     "PRE": "2025-03-14",
