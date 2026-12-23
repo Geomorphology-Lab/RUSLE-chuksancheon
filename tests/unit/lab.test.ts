@@ -35,6 +35,12 @@ describe('internal lab site', () => {
     for (const u of ['/private-data/../config/lab.json', '/private-data/..%2fconfig%2flab.json', '/..%2fdata_private/config/lab.json', '/private-data/%00', '/%00']) { const x = await ask(port, u, { headers }); expect(x.code, u).toBeGreaterThanOrEqual(400); expect(x.body).not.toContain('HASH'); }
     await ask(port, '/logout', { headers }); expect((await ask(port, '/private-data/manifest/dataset.json', { headers })).code).toBe(401);
   });
+  it('compresses the large lists and lets browsers keep only the program files', async () => {
+    const big = JSON.stringify(Array(2000).fill('synthetic')); writeFileSync(path.join(home, 'web_dataset/manifest/big.json'), big); mkdirSync(path.join(site, 'assets'), { recursive: true }); writeFileSync(path.join(site, 'assets/a.js'), '1');
+    const port = await start(), headers = { cookie: (await login(port, PASSWORD)).headers['set-cookie']![0].split(';')[0], 'accept-encoding': 'gzip' }, r = await ask(port, '/private-data/manifest/big.json', { headers });
+    expect(r.headers['content-encoding']).toBe('gzip'); expect(Number(r.headers['content-length'])).toBeLessThan(big.length / 10); expect(r.headers['cache-control']).toBe('no-store');
+    expect((await ask(port, '/private-data/manifest/big.json', { headers: { cookie: headers.cookie } })).body).toBe(big); expect((await ask(port, '/assets/a.js', { headers })).headers['cache-control']).toContain('immutable');
+  });
   it('slows down guessing, also when the guesses arrive together', async () => {
     const port = await start(), codes = (await Promise.all(Array.from({ length: 12 }, (_, i) => login(port, `wrong ${i}`)))).map((r) => r.code);
     expect(codes.filter((c) => c === 401)).toHaveLength(5); expect(codes.filter((c) => c === 429)).toHaveLength(7); expect((await login(port, PASSWORD)).code).toBe(429);

@@ -40,12 +40,17 @@ const site = path.join(ROOT, 'work/lab'), tls = o.cert && { cert: readFileSync(o
 console.log('화면을 준비합니다…');
 try { execFileSync(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'lab', '--outDir', site, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, BASE_PATH: '/', VITE_DATA_MODE: 'auto' }, stdio: 'inherit' }); } catch { process.exit(1); }
 
-const server = labServer({ site, auth: readJson(store), allow: o.allow, names: [hostname(), ...o.name], tls });
+const seen = new Set(), clock = () => new Date().toTimeString().slice(0, 8);
+const refused = (address, host) => { const k = `${address}|${host}`; if (!seen.has(k) && seen.size < 200) { seen.add(k); console.log(`${clock()}  거부: ${address} → ${host}. 연구실 주소가 맞으면 --allow 또는 --name 으로 허용하십시오.`); } };
+const server = labServer({ onRefuse: refused, site, auth: readJson(store), allow: o.allow, names: [hostname(), ...o.name], tls });
+// One line per computer: if nothing appears here, the request was stopped by a firewall before it arrived.
+server.on('connection', (c) => { const a = c.remoteAddress; if (a && !seen.has(a) && seen.size < 200) { seen.add(a); console.log(`${clock()}  첫 접속: ${a.replace('::ffff:', '')}`); } });
 server.on('error', (e) => stop(e.code === 'EADDRINUSE' ? `${port}번 포트를 이미 쓰고 있습니다. --port 로 다른 번호를 지정하십시오.` : e.message));
 server.listen(port, () => {
   const scheme = tls ? 'https' : 'http', own = Object.values(networkInterfaces()).flat().filter((a) => a.family === 'IPv4' && !a.internal).map((a) => a.address);
   console.log(`\n내부용 사이트가 열렸습니다. 끄려면 Ctrl+C를 누릅니다.\n  이 컴퓨터   ${scheme}://localhost:${port}/`);
   for (const a of own) console.log(`  연구실에서  ${scheme}://${a}:${port}/`);
   if (own.some((a) => !networks(o.allow)(a))) console.log('  이 컴퓨터의 주소는 사설망이 아닙니다. 연구실에서 접속하려면 --allow <연구실 주소 범위>가 필요합니다.');
+  console.log('  다른 컴퓨터에서 열었는데 여기에 "첫 접속"이 나오지 않으면 방화벽이 막고 있는 것입니다. README의 "접속이 안 될 때"를 보십시오.');
   if (!tls) console.log('  HTTP로 전송하므로 믿을 수 있는 연구실 망에서만 쓰십시오. 공유기에서 이 포트를 외부로 열지 마십시오.');
 });

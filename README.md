@@ -81,6 +81,17 @@ npm run lab
 | `-- --name lab.example.ac.kr` | 숫자 주소 대신 이 이름으로 접속 |
 | `-- --cert <파일> --key <파일>` | HTTPS로 전송 |
 
+**접속이 안 될 때:** 다른 컴퓨터에서 주소를 열었는데 `npm run lab` 창에 "첫 접속"이 나오지 않으면 요청이 도착하지 못한 것입니다.
+
+1. 켜 둔 컴퓨터에서 `http://localhost:8080/`이 열리는지 확인합니다.
+2. Windows라면 그 컴퓨터의 관리자 PowerShell에서 포트를 엽니다. `RemoteAddress`에는 연구실 주소 범위를 적습니다.
+
+```powershell
+New-NetFirewallRule -DisplayName "Chuksancheon lab site" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -RemoteAddress LocalSubnet
+```
+
+3. 그래도 안 되면 두 컴퓨터가 같은 망에 있는지 확인합니다. 학교 무선망은 기기 사이의 접속을 막는 경우가 많으므로 유선이나 연구실 공유기에 함께 연결합니다.
+
 - 로그인 전에는 자료와 화면을 보내지 않습니다. 허용한 망 밖의 접속은 거부합니다.
 - 인증서가 없으면 비밀번호와 자료가 암호화되지 않고 전송됩니다. 믿을 수 있는 연구실 망에서만 쓰고, 공유기의 포트 개방이나 외부 터널에 연결하지 않습니다.
 - 내부용 빌드는 `work/lab/`에만 만들어지며 배포되지 않습니다.

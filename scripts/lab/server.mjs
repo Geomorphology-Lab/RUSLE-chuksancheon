@@ -5,16 +5,18 @@
  */
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { isInside } from '../data/lib.mjs';
 import { MIME, privateFile } from '../data/vite-private.mjs';
 
-const derive = promisify(scrypt), HOURS = 12, TRIES = 5, PAUSE = 60_000, MAX_FORM = 4096, MAX_CLIENTS = 5000;
+const derive = promisify(scrypt), pack = promisify(gzip), PACKED = /\.(html|js|css|svg|json|geojson|csv)$/i, KEEP = 64e6, HOURS = 12, TRIES = 5, PAUSE = 60_000, MAX_FORM = 4096, MAX_CLIENTS = 5000;
 export const MIN_LENGTH = 10;
 
 export async function hashPassword(password) {
@@ -45,12 +47,28 @@ const page = (message = '') => `<!doctype html><html lang="ko"><head><meta chars
 <body><form method="post" action="/login"><h1>Chuksancheon Watershed Observatory</h1><p>연구실 내부용 · 미공개 연구자료<br>Lab only. Unpublished research data.</p><label for="p">비밀번호 / Password</label><input id="p" name="password" type="password" autocomplete="current-password" required autofocus>${message ? `<p role="alert">${message}</p>` : ''}<button>들어가기 / Sign in</button></form></body></html>`;
 
 /** -> http(s) server. `site` is the folder of the lab build, `auth` the stored { salt, hash }. */
-export function labServer({ site, auth, allow = [], names, tls }) {
+export function labServer({ site, auth, allow = [], names, tls, onRefuse = () => {} }) {
   const near = networks(allow), sessions = new Map(), failures = new Map(), cookie = tls ? '__Host-lab' : 'lab';
   const send = (res, code, body = '', headers = {}) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers }); res.end(body); };
-  const file = (res, name, cache) => {
-    if (!existsSync(name) || !statSync(name).isFile()) return send(res, 404);
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(name).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': statSync(name).size, 'Cache-Control': cache });
+  // Compressed copies stay in memory, because the large lists are read on every visit.
+  const packed = new Map();
+  const compressed = async (name, { size, mtimeMs }) => {
+    const key = `${name}|${size}|${mtimeMs}`;
+    if (!packed.has(key)) {
+      if (packed.size > 400) packed.clear();
+      const job = readFile(name).then((b) => pack(b, { level: 6 })); packed.set(key, job); job.catch(() => packed.delete(key));
+    }
+    return packed.get(key);
+  };
+  const file = async (req, res, name, cache) => {
+    const info = existsSync(name) && statSync(name);
+    if (!info || !info.isFile()) return send(res, 404);
+    const head = { 'Content-Type': MIME[path.extname(name).toLowerCase()] ?? 'application/octet-stream', 'Cache-Control': cache, Vary: 'Accept-Encoding' };
+    if (PACKED.test(name) && info.size > 1024 && info.size < KEEP && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
+      const body = await compressed(name, info);
+      res.writeHead(200, { ...head, 'Content-Encoding': 'gzip', 'Content-Length': body.length }); return res.end(body);
+    }
+    res.writeHead(200, { ...head, 'Content-Length': info.size });
     createReadStream(name).on('error', () => res.destroy()).pipe(res);
   };
   const sessionOf = (req) => {
@@ -75,7 +93,7 @@ export function labServer({ site, auth, allow = [], names, tls }) {
   }
   const handle = async (req, res) => {
     for (const [k, v] of [['X-Content-Type-Options', 'nosniff'], ['X-Frame-Options', 'DENY'], ['Referrer-Policy', 'no-referrer'], ['X-Robots-Tag', 'noindex'], ['Cross-Origin-Resource-Policy', 'same-origin']]) res.setHeader(k, v);
-    if (!near(req.socket.remoteAddress) || !ownHost(req.headers.host, names)) return send(res, 403, 'Not available from this network');
+    if (!near(req.socket.remoteAddress) || !ownHost(req.headers.host, names)) { onRefuse(req.socket.remoteAddress, req.headers.host); return send(res, 403, 'Not available from this network'); }
     const from = req.headers['sec-fetch-site'], url = (req.url ?? '/').split('?')[0];
     if (from === 'cross-site' && (req.method !== 'GET' || req.headers['sec-fetch-mode'] !== 'navigate')) return send(res, 403);
     if (url === '/login' && req.method === 'POST') return login(req, res);
@@ -85,11 +103,11 @@ export function labServer({ site, auth, allow = [], names, tls }) {
     if (url === '/logout') { sessions.delete(id); return send(res, 303, '', { Location: '/', 'Set-Cookie': `${cookie}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${tls ? '; Secure' : ''}` }); }
     if (url.startsWith('/private-data/')) {
       const found = privateFile(url.slice('/private-data/'.length));
-      return found.file ? file(res, found.file, 'no-store') : send(res, found.code, found.body ?? '', { 'Content-Type': 'application/json' });
+      return found.file ? file(req, res, found.file, 'no-store') : send(res, found.code, found.body ?? '', { 'Content-Type': 'application/json' });
     }
     let name;
     try { name = path.resolve(site, `.${decodeURIComponent(url === '/' ? '/index.html' : url)}`); } catch { return send(res, 400); }
-    return name.includes('\0') || !isInside(site, name) ? send(res, 404) : file(res, name, 'no-store');
+    return name.includes('\0') || !isInside(site, name) ? send(res, 404) : file(req, res, name, url.startsWith('/assets/') ? 'private, max-age=31536000, immutable' : 'no-store');
   };
   const safe = (req, res) => handle(req, res).catch(() => { if (res.headersSent) res.destroy(); else send(res, 500); });
   return tls ? https.createServer(tls, safe) : http.createServer(safe);
