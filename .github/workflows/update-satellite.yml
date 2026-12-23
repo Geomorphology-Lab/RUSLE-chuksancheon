@@ -1,0 +1,83 @@
+# Looks for new Sentinel-2 observations, meant to run every 6 hours.
+# Off until the repository variable ENABLE_SATELLITE_UPDATE is "true". The research inputs are never in this public repository:
+# they are read from and written back to a separate private repository.
+# The private repository also holds config/study.json with the study parameters.
+#   Variables: ENABLE_SATELLITE_UPDATE, PRIVATE_DATA_REPO (owner/name)
+#   Secrets:   PRIVATE_DATA_TOKEN (contents read/write on that repository), EE_SERVICE_ACCOUNT_KEY, EE_PROJECT
+name: Update satellite
+on:
+  # The schedule stays commented out until the credentials below are connected. Then uncomment the two lines below.
+  # schedule:
+  #   - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+jobs:
+  update:
+    if: vars.ENABLE_SATELLITE_UPDATE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.PRIVATE_DATA_REPO }}
+          token: ${{ secrets.PRIVATE_DATA_TOKEN }}
+          path: data_private
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip }
+      - run: pip install -r requirements.txt
+      - name: Fetch
+        id: fetch
+        env:
+          EE_SERVICE_ACCOUNT_KEY: ${{ secrets.EE_SERVICE_ACCOUNT_KEY }}
+          EE_PROJECT: ${{ secrets.EE_PROJECT }}
+        run: |
+          mkdir -p work
+          set +e
+          python -m pipeline.satellite.update --source data_private/source 2>&1 | tee work/update-satellite.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" = 10 ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$code" = 0 ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+          exit "$code"
+      - name: Store the new inputs privately
+        if: steps.fetch.outputs.changed == 'true'
+        working-directory: data_private
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A
+          git diff --cached --quiet || { git commit -m "Update satellite inputs"; git push; }
+      - name: Is publication approved?
+        id: approval
+        run: echo "ok=$(python -c 'from pipeline.common import config; print(str(config.load("publication")["productionApproved"]).lower())')" >> "$GITHUB_OUTPUT"
+      # A build that fails validation stops here and the published data stays as it is.
+      - name: Export, validate and publish
+        id: publish
+        if: steps.fetch.outputs.changed == 'true' && steps.approval.outputs.ok == 'true'
+        run: |
+          python -m pipeline.export.build_web_data --source data_private/source --out work/staging
+          python -m pipeline.validation.publish work/staging
+          python -m pipeline.validation.validate_public_data
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add public/data/production
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Update published data (satellite)"
+          git pull --rebase
+          git push
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      # A push made with GITHUB_TOKEN does not start other workflows, so the deployment is started here.
+      - name: Deploy
+        if: steps.publish.outputs.pushed == 'true' && vars.ENABLE_PAGES_DEPLOY == 'true'
+        run: gh workflow run deploy.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: update-satellite-log, path: work/update-satellite.log, retention-days: 30, if-no-files-found: ignore }

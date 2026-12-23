@@ -1,0 +1,22 @@
+{
+  "equation": "A = R * K * LS * C * P",
+  "units": {
+    "R": "MJ mm ha⁻¹ h⁻¹ yr⁻¹",
+    "K": "t ha h ha⁻¹ MJ⁻¹ mm⁻¹",
+    "LS": "–",
+    "C": "–",
+    "P": "–",
+    "A": "t ha⁻¹ yr⁻¹"
+  },
+  "p": {
+    "default": 1,
+    "basis": "No support practice"
+  },
+  "conditions": [
+    "PRE",
+    "POST",
+    "AFTER",
+    "LATEST"
+  ],
+  "hotspotPercentile": 95
+}

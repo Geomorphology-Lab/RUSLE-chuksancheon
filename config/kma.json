@@ -1,0 +1,13 @@
+{
+  "verified": false,
+  "note": "Endpoint and column names follow the public KMA API Hub conventions but have not been exercised with a real key. Confirm with one manual request before enabling the workflow.",
+  "baseUrl": "https://apihub.kma.go.kr/api/typ01/url/awsh.php",
+  "station": "844",
+  "timeParam": "tm",
+  "stationParam": "stn",
+  "keyParam": "authKey",
+  "extraParams": { "var": "RN", "help": "1" },
+  "columns": { "time": ["YYMMDDHHMI", "TM"], "station": ["STN"], "rain": ["RN_HR1", "RN-HR1", "RN_60M", "RN"] },
+  "missingAtOrBelow": -9,
+  "timezone": "Asia/Seoul"
+}

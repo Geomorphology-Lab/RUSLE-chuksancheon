@@ -1,0 +1,931 @@
+{
+ "groups": [
+  {
+   "id": "imagery",
+   "title": {
+    "en": "Satellite Imagery",
+    "ko": "위성영상"
+   }
+  },
+  {
+   "id": "wildfire",
+   "title": {
+    "en": "Wildfire Severity",
+    "ko": "산불 피해"
+   }
+  },
+  {
+   "id": "vegetation",
+   "title": {
+    "en": "Vegetation & Moisture",
+    "ko": "식생 및 수분"
+   }
+  },
+  {
+   "id": "erosion",
+   "title": {
+    "en": "Soil Erosion",
+    "ko": "토양침식"
+   }
+  },
+  {
+   "id": "terrain",
+   "title": {
+    "en": "Terrain",
+    "ko": "지형 및 입지"
+   }
+  },
+  {
+   "id": "field",
+   "title": {
+    "en": "Field Data",
+    "ko": "현장자료"
+   }
+  }
+ ],
+ "layers": [
+  {
+   "id": "true_color",
+   "group": "imagery",
+   "title": {
+    "en": "True Color",
+    "ko": "천연색"
+   },
+   "kind": "rgb",
+   "temporal": "dated",
+   "note": {
+    "en": "Display image only. Pixel values are not scientific measurements.",
+    "ko": "표시용 영상이며 화소값은 과학적 측정값이 아닙니다."
+   }
+  },
+  {
+   "id": "false_color",
+   "group": "imagery",
+   "title": {
+    "en": "False Color Infrared",
+    "ko": "위색 적외"
+   },
+   "kind": "rgb",
+   "temporal": "dated",
+   "note": {
+    "en": "Display image only. Pixel values are not scientific measurements.",
+    "ko": "표시용 영상이며 화소값은 과학적 측정값이 아닙니다."
+   }
+  },
+  {
+   "id": "swir",
+   "group": "imagery",
+   "title": {
+    "en": "SWIR Composite",
+    "ko": "SWIR 합성"
+   },
+   "kind": "rgb",
+   "temporal": "dated",
+   "note": {
+    "en": "Display image only. Pixel values are not scientific measurements.",
+    "ko": "표시용 영상이며 화소값은 과학적 측정값이 아닙니다."
+   }
+  },
+  {
+   "id": "cloud_mask",
+   "group": "imagery",
+   "title": {
+    "en": "Cloud Mask",
+    "ko": "구름 마스크"
+   },
+   "kind": "categorical",
+   "temporal": "dated",
+   "classes": [
+    {
+     "id": 0,
+     "color": "#e8ecef",
+     "en": "Clear",
+     "ko": "맑음"
+    },
+    {
+     "id": 1,
+     "color": "#5b6b7b",
+     "en": "Cloud / shadow",
+     "ko": "구름·그림자"
+    }
+   ]
+  },
+  {
+   "id": "valid_mask",
+   "group": "imagery",
+   "title": {
+    "en": "Valid Pixel Mask",
+    "ko": "유효 픽셀 마스크"
+   },
+   "kind": "categorical",
+   "temporal": "dated",
+   "classes": [
+    {
+     "id": 0,
+     "color": "#c9702b",
+     "en": "Invalid",
+     "ko": "무효"
+    },
+    {
+     "id": 1,
+     "color": "#2a8c8c",
+     "en": "Valid",
+     "ko": "유효"
+    }
+   ]
+  },
+  {
+   "id": "nbr_pre",
+   "group": "wildfire",
+   "title": {
+    "en": "Pre-fire NBR",
+    "ko": "산불 전 NBR"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "–",
+   "palette": "nbr",
+   "domain": [
+    -0.4,
+    0.8
+   ],
+   "derive": {
+    "op": "copy",
+    "a": "nbr@PRE"
+   }
+  },
+  {
+   "id": "nbr_post",
+   "group": "wildfire",
+   "title": {
+    "en": "Post-fire NBR",
+    "ko": "산불 후 NBR"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "–",
+   "palette": "nbr",
+   "domain": [
+    -0.4,
+    0.8
+   ],
+   "derive": {
+    "op": "copy",
+    "a": "nbr@POST"
+   }
+  },
+  {
+   "id": "dnbr_raw",
+   "group": "wildfire",
+   "title": {
+    "en": "Raw dNBR",
+    "ko": "원시 dNBR"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "–",
+   "palette": "burn",
+   "domain": [
+    -0.25,
+    1.0
+   ]
+  },
+  {
+   "id": "dnbr_corrected",
+   "group": "wildfire",
+   "title": {
+    "en": "Corrected dNBR",
+    "ko": "보정 dNBR"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "–",
+   "palette": "burn",
+   "domain": [
+    -0.25,
+    1.0
+   ],
+   "gate": "dnbr_offset_operation"
+  },
+  {
+   "id": "burn_severity",
+   "group": "wildfire",
+   "title": {
+    "en": "FIREMON Burn Severity",
+    "ko": "FIREMON 피해등급"
+   },
+   "kind": "categorical",
+   "temporal": "static",
+   "classes": "firemon",
+   "gate": "dnbr_offset_operation",
+   "note": {
+    "en": "Fixed at the PRE/POST pair. Never recomputed from later imagery.",
+    "ko": "PRE/POST 영상으로 고정되며 이후 영상으로 다시 계산하지 않습니다."
+   }
+  },
+  {
+   "id": "burned_area",
+   "group": "wildfire",
+   "title": {
+    "en": "Burned Area",
+    "ko": "피해지"
+   },
+   "kind": "categorical",
+   "temporal": "static",
+   "gate": "dnbr_offset_operation",
+   "classes": [
+    {
+     "id": 0,
+     "color": "#d5dcd6",
+     "en": "Not burned",
+     "ko": "미피해"
+    },
+    {
+     "id": 1,
+     "color": "#b8432f",
+     "en": "Burned (low or higher)",
+     "ko": "피해 (낮음 이상)"
+    }
+   ]
+  },
+  {
+   "id": "ndvi",
+   "group": "vegetation",
+   "title": {
+    "en": "NDVI",
+    "ko": "NDVI"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "–",
+   "palette": "ndvi",
+   "domain": [
+    -0.1,
+    0.9
+   ],
+   "gate": "nir_band"
+  },
+  {
+   "id": "ndmi",
+   "group": "vegetation",
+   "title": {
+    "en": "NDMI",
+    "ko": "NDMI"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "–",
+   "palette": "ndmi",
+   "domain": [
+    -0.4,
+    0.6
+   ],
+   "gate": "nir_band"
+  },
+  {
+   "id": "nbr",
+   "group": "vegetation",
+   "title": {
+    "en": "NBR",
+    "ko": "NBR"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "–",
+   "palette": "nbr",
+   "domain": [
+    -0.4,
+    0.8
+   ],
+   "gate": "nir_band"
+  },
+  {
+   "id": "delta_ndvi",
+   "group": "vegetation",
+   "title": {
+    "en": "Delta NDVI",
+    "ko": "ΔNDVI"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "–",
+   "palette": "diverging",
+   "domain": [
+    -0.6,
+    0.6
+   ],
+   "derive": {
+    "op": "diff",
+    "a": "ndvi@date",
+    "b": "ndvi@PRE"
+   },
+   "note": {
+    "en": "Selected date minus PRE. Includes seasonal differences.",
+    "ko": "선택 시점 − PRE. 계절 차이가 포함됩니다."
+   }
+  },
+  {
+   "id": "delta_ndmi",
+   "group": "vegetation",
+   "title": {
+    "en": "Delta NDMI",
+    "ko": "ΔNDMI"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "–",
+   "palette": "diverging",
+   "domain": [
+    -0.6,
+    0.6
+   ],
+   "derive": {
+    "op": "diff",
+    "a": "ndmi@date",
+    "b": "ndmi@PRE"
+   },
+   "note": {
+    "en": "Selected date minus PRE. Includes seasonal differences.",
+    "ko": "선택 시점 − PRE. 계절 차이가 포함됩니다."
+   }
+  },
+  {
+   "id": "delta_nbr",
+   "group": "vegetation",
+   "title": {
+    "en": "Delta NBR",
+    "ko": "ΔNBR"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "–",
+   "palette": "diverging",
+   "domain": [
+    -0.6,
+    0.6
+   ],
+   "derive": {
+    "op": "diff",
+    "a": "nbr@date",
+    "b": "nbr@PRE"
+   },
+   "note": {
+    "en": "Selected date minus PRE. Includes seasonal differences.",
+    "ko": "선택 시점 − PRE. 계절 차이가 포함됩니다."
+   }
+  },
+  {
+   "id": "ndvi_anomaly",
+   "group": "vegetation",
+   "title": {
+    "en": "NDVI Anomaly",
+    "ko": "NDVI 편차"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "–",
+   "palette": "diverging",
+   "domain": [
+    -0.6,
+    0.6
+   ],
+   "derive": {
+    "op": "diff",
+    "a": "ndvi@date",
+    "b": "ndvi_baseline@month"
+   },
+   "note": {
+    "en": "Selected date minus the 2019-2024 median of the same month.",
+    "ko": "선택 시점 − 2019-2024 동월 중앙값."
+   }
+  },
+  {
+   "id": "ndmi_anomaly",
+   "group": "vegetation",
+   "title": {
+    "en": "NDMI Anomaly",
+    "ko": "NDMI 편차"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "–",
+   "palette": "diverging",
+   "domain": [
+    -0.6,
+    0.6
+   ],
+   "derive": {
+    "op": "diff",
+    "a": "ndmi@date",
+    "b": "ndmi_baseline@month"
+   },
+   "note": {
+    "en": "Selected date minus the 2019-2024 median of the same month.",
+    "ko": "선택 시점 − 2019-2024 동월 중앙값."
+   }
+  },
+  {
+   "id": "nbr_anomaly",
+   "group": "vegetation",
+   "title": {
+    "en": "NBR Anomaly",
+    "ko": "NBR 편차"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "–",
+   "palette": "diverging",
+   "domain": [
+    -0.6,
+    0.6
+   ],
+   "derive": {
+    "op": "diff",
+    "a": "nbr@date",
+    "b": "nbr_baseline@month"
+   },
+   "note": {
+    "en": "Selected date minus the 2019-2024 median of the same month.",
+    "ko": "선택 시점 − 2019-2024 동월 중앙값."
+   }
+  },
+  {
+   "id": "cumulative_deficit",
+   "group": "vegetation",
+   "title": {
+    "en": "Cumulative Deficit (NDVI)",
+    "ko": "누적 결손량 (NDVI)"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "NDVI·yr",
+   "palette": "deficit",
+   "domain": [
+    0,
+    0.6
+   ],
+   "gate": "cumulative_deficit",
+   "note": {
+    "en": "Time integral of negative NDVI anomaly since POST, shown as a positive deficit.",
+    "ko": "POST 이후 음의 NDVI 편차를 시간 적분한 값(양수로 표시)."
+   }
+  },
+  {
+   "id": "r_factor",
+   "group": "erosion",
+   "title": {
+    "en": "R factor",
+    "ko": "R 인자"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "MJ mm ha⁻¹ h⁻¹ yr⁻¹",
+   "palette": "rain",
+   "domain": [
+    0,
+    8000
+   ],
+   "derive": {
+    "op": "r"
+   },
+   "gate": "r_factor",
+   "note": {
+    "en": "Single station value applied uniformly to the basin.",
+    "ko": "단일 관측소 값을 유역 전체에 균일 적용."
+   }
+  },
+  {
+   "id": "k_factor",
+   "group": "erosion",
+   "title": {
+    "en": "K factor",
+    "ko": "K 인자"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "t ha h ha⁻¹ MJ⁻¹ mm⁻¹",
+   "palette": "soil",
+   "domain": [
+    0.01,
+    0.06
+   ],
+   "digits": 4
+  },
+  {
+   "id": "ls_factor",
+   "group": "erosion",
+   "title": {
+    "en": "LS factor",
+    "ko": "LS 인자"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "–",
+   "palette": "slope",
+   "domain": [
+    0,
+    25
+   ],
+   "digits": 2
+  },
+  {
+   "id": "c_factor",
+   "group": "erosion",
+   "title": {
+    "en": "C factor",
+    "ko": "C 인자"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "–",
+   "palette": "erosion",
+   "domain": [
+    0,
+    0.6
+   ],
+   "gate": "c_factor"
+  },
+  {
+   "id": "p_factor",
+   "group": "erosion",
+   "title": {
+    "en": "P factor",
+    "ko": "P 인자"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "–",
+   "palette": "soil",
+   "domain": [
+    0,
+    1
+   ],
+   "derive": {
+    "op": "constant",
+    "value": "p"
+   }
+  },
+  {
+   "id": "rusle_a",
+   "group": "erosion",
+   "title": {
+    "en": "RUSLE A",
+    "ko": "RUSLE A"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "t ha⁻¹ yr⁻¹",
+   "palette": "erosion",
+   "breaks": [
+    0,
+    5,
+    10,
+    25,
+    50,
+    100,
+    200
+   ],
+   "digits": 1,
+   "derive": {
+    "op": "rusle",
+    "r": "date"
+   },
+   "note": {
+    "en": "Potential soil loss estimated by RUSLE, not observed sediment yield.",
+    "ko": "RUSLE 추정 잠재 토양유실량이며 실측 토사유출량이 아닙니다."
+   }
+  },
+  {
+   "id": "rusle_a_fixed",
+   "group": "erosion",
+   "title": {
+    "en": "Fixed-R A",
+    "ko": "고정 R 기준 A"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "t ha⁻¹ yr⁻¹",
+   "palette": "erosion",
+   "breaks": [
+    0,
+    5,
+    10,
+    25,
+    50,
+    100,
+    200
+   ],
+   "digits": 1,
+   "derive": {
+    "op": "rusle",
+    "r": "fixed"
+   },
+   "note": {
+    "en": "R held at the fixed reference value; only C varies.",
+    "ko": "R은 고정 기준값, C만 변화."
+   }
+  },
+  {
+   "id": "a_ratio",
+   "group": "erosion",
+   "title": {
+    "en": "A Ratio",
+    "ko": "A 비율"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "×",
+   "palette": "ratio",
+   "breaks": [
+    0,
+    0.5,
+    0.8,
+    1.25,
+    2,
+    5,
+    10
+   ],
+   "digits": 2,
+   "derive": {
+    "op": "ratio",
+    "a": "rusle_a@date",
+    "b": "rusle_a@PRE"
+   },
+   "note": {
+    "en": "A at the selected date divided by A at PRE.",
+    "ko": "선택 시점 A ÷ PRE A."
+   }
+  },
+  {
+   "id": "delta_a",
+   "group": "erosion",
+   "title": {
+    "en": "Delta A",
+    "ko": "ΔA"
+   },
+   "kind": "continuous",
+   "temporal": "dated",
+   "unit": "t ha⁻¹ yr⁻¹",
+   "palette": "diverging_r",
+   "domain": [
+    -150,
+    150
+   ],
+   "digits": 1,
+   "derive": {
+    "op": "diff",
+    "a": "rusle_a@date",
+    "b": "rusle_a@PRE"
+   }
+  },
+  {
+   "id": "hotspots",
+   "group": "erosion",
+   "title": {
+    "en": "Erosion Hotspots",
+    "ko": "침식 핫스팟"
+   },
+   "kind": "categorical",
+   "temporal": "dated",
+   "classes": [
+    {
+     "id": 0,
+     "color": "#e3e7e4",
+     "en": "Below threshold",
+     "ko": "기준 미만"
+    },
+    {
+     "id": 1,
+     "color": "#b3261e",
+     "en": "Hotspot",
+     "ko": "핫스팟"
+    }
+   ],
+   "derive": {
+    "op": "hotspot",
+    "a": "rusle_a@date",
+    "ref": "rusle_a@PRE"
+   },
+   "note": {
+    "en": "A at or above the 95th percentile of the PRE map, so the threshold is the same for every date.",
+    "ko": "PRE 지도의 P95 이상. 모든 시점에 같은 기준을 적용합니다."
+   }
+  },
+  {
+   "id": "dem",
+   "group": "terrain",
+   "title": {
+    "en": "DEM",
+    "ko": "DEM"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "m",
+   "palette": "elevation",
+   "domain": [
+    0,
+    500
+   ],
+   "digits": 0,
+   "autoDomain": true
+  },
+  {
+   "id": "hillshade",
+   "group": "terrain",
+   "title": {
+    "en": "Hillshade",
+    "ko": "음영기복"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "–",
+   "palette": "gray",
+   "domain": [
+    0,
+    255
+   ],
+   "digits": 0
+  },
+  {
+   "id": "slope",
+   "group": "terrain",
+   "title": {
+    "en": "Slope",
+    "ko": "경사"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "°",
+   "palette": "slope",
+   "domain": [
+    0,
+    45
+   ],
+   "digits": 1
+  },
+  {
+   "id": "aspect",
+   "group": "terrain",
+   "title": {
+    "en": "Aspect",
+    "ko": "사면향"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "°",
+   "palette": "cyclic",
+   "domain": [
+    0,
+    360
+   ],
+   "digits": 0,
+   "circular": true
+  },
+  {
+   "id": "tpi",
+   "group": "terrain",
+   "title": {
+    "en": "TPI",
+    "ko": "TPI"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "m",
+   "palette": "diverging",
+   "domain": [
+    -20,
+    20
+   ],
+   "digits": 1
+  },
+  {
+   "id": "solar",
+   "group": "terrain",
+   "title": {
+    "en": "Solar Radiation",
+    "ko": "일사량"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "kWh m⁻² yr⁻¹",
+   "palette": "solar",
+   "domain": [
+    800,
+    1800
+   ],
+   "digits": 0
+  },
+  {
+   "id": "flow_acc",
+   "group": "terrain",
+   "title": {
+    "en": "Flow Accumulation",
+    "ko": "흐름누적"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "cells",
+   "palette": "water",
+   "domain": [
+    1,
+    20000
+   ],
+   "digits": 0,
+   "scale": "log"
+  },
+  {
+   "id": "streams",
+   "group": "terrain",
+   "title": {
+    "en": "Stream Network",
+    "ko": "하천망"
+   },
+   "kind": "vector",
+   "temporal": "static",
+   "vector": "streams"
+  },
+  {
+   "id": "dist_stream",
+   "group": "terrain",
+   "title": {
+    "en": "Distance to Stream",
+    "ko": "하천 이격거리"
+   },
+   "kind": "continuous",
+   "temporal": "static",
+   "unit": "m",
+   "palette": "water_r",
+   "domain": [
+    0,
+    800
+   ],
+   "digits": 0
+  },
+  {
+   "id": "forest_type",
+   "group": "terrain",
+   "title": {
+    "en": "Forest Type",
+    "ko": "임상"
+   },
+   "kind": "categorical",
+   "temporal": "static",
+   "classes": "data"
+  },
+  {
+   "id": "land_cover",
+   "group": "terrain",
+   "title": {
+    "en": "Land Cover",
+    "ko": "토지피복"
+   },
+   "kind": "categorical",
+   "temporal": "static",
+   "classes": "data"
+  },
+  {
+   "id": "soil_map",
+   "group": "terrain",
+   "title": {
+    "en": "Soil Map",
+    "ko": "토양도"
+   },
+   "kind": "categorical",
+   "temporal": "static",
+   "classes": "data"
+  },
+  {
+   "id": "sites",
+   "group": "field",
+   "title": {
+    "en": "Sampling Sites",
+    "ko": "채취지점"
+   },
+   "kind": "vector",
+   "temporal": "static",
+   "vector": "sites"
+  },
+  {
+   "id": "photos",
+   "group": "field",
+   "title": {
+    "en": "Field Photographs",
+    "ko": "현장사진"
+   },
+   "kind": "vector",
+   "temporal": "static",
+   "vector": "photos"
+  },
+  {
+   "id": "survey",
+   "group": "field",
+   "title": {
+    "en": "Survey Records",
+    "ko": "조사기록"
+   },
+   "kind": "vector",
+   "temporal": "static",
+   "vector": "survey"
+  }
+ ]
+}

@@ -1,0 +1,140 @@
+{
+  "crs": "EPSG:32652",
+  "resolutionM": 20,
+  "sclValidClasses": [
+    4,
+    5,
+    7
+  ],
+  "cloudScorePlus": {
+    "collection": "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED",
+    "band": "cs_cdf",
+    "minimum": 0.6
+  },
+  "minimumValidBasinCoveragePct": 70,
+  "baseline": {
+    "startYear": 2019,
+    "endYear": 2024,
+    "statistic": "pixelwise_monthly_median",
+    "spread": [
+      "p25",
+      "p75"
+    ],
+    "minimumYears": null
+  },
+  "dnbr": {
+    "pre": "PRE",
+    "post": "POST",
+    "offset": null,
+    "reportedOffset": null,
+    "immutableSeverity": true
+  },
+  "firemon": {
+    "reference": "Key & Benson (2006), FIREMON Landscape Assessment",
+    "appliesTo": "dnbr_corrected",
+    "classes": [
+      {
+        "id": 1,
+        "key": "unburned",
+        "min": null,
+        "max": 0.1,
+        "color": "#d5dcd6",
+        "en": "Unburned",
+        "ko": "미피해"
+      },
+      {
+        "id": 2,
+        "key": "low",
+        "min": 0.1,
+        "max": 0.27,
+        "color": "#fee08b",
+        "en": "Low severity",
+        "ko": "낮음"
+      },
+      {
+        "id": 3,
+        "key": "moderate_low",
+        "min": 0.27,
+        "max": 0.44,
+        "color": "#fdae61",
+        "en": "Moderate-low severity",
+        "ko": "중간-낮음"
+      },
+      {
+        "id": 4,
+        "key": "moderate_high",
+        "min": 0.44,
+        "max": 0.66,
+        "color": "#e4572e",
+        "en": "Moderate-high severity",
+        "ko": "중간-높음"
+      },
+      {
+        "id": 5,
+        "key": "high",
+        "min": 0.66,
+        "max": null,
+        "color": "#7f1d3a",
+        "en": "High severity",
+        "ko": "높음"
+      }
+    ],
+    "burnedClassIds": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "note": "FIREMON classes applied to the corrected dNBR. Values below 0.1, including regrowth, form one class."
+  },
+  "plausibleRange": {
+    "ndvi": [
+      -1,
+      1
+    ],
+    "ndmi": [
+      -1,
+      1
+    ],
+    "nbr": [
+      -1,
+      1
+    ],
+    "dnbr_raw": [
+      -2,
+      2
+    ],
+    "dnbr_corrected": [
+      -2,
+      2
+    ],
+    "k_factor": [
+      0,
+      0.1
+    ],
+    "ls_factor": [
+      0,
+      200
+    ],
+    "c_factor": [
+      0,
+      1
+    ],
+    "p_factor": [
+      0,
+      1
+    ],
+    "slope": [
+      0,
+      90
+    ],
+    "aspect": [
+      0,
+      360
+    ],
+    "dem": [
+      -10,
+      1200
+    ]
+  }
+}

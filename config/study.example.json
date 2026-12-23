@@ -1,0 +1,55 @@
+{
+  "$comment": "Copy to data_private/config/study.json and fill in the study parameters. Sections override config/<section>.json. The null values below keep every method switched off.",
+  "methods": {
+    "dnbr_offset_operation": {
+      "verified": false,
+      "evidence": null,
+      "operation": null
+    },
+    "c_factor": {
+      "verified": false,
+      "evidence": null,
+      "formula": "exp_ndvi",
+      "parameters": {
+        "alpha": null,
+        "beta": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "r_factor": {
+      "verified": false,
+      "evidence": null,
+      "algorithm": "EI30_window",
+      "parameters": {
+        "eventGapMinutes": null,
+        "minimumEventMm": null,
+        "minimum15MinMm": null,
+        "energyMax": null,
+        "energyA": null,
+        "energyB": null,
+        "windowDays": null,
+        "input": "1-minute rainfall"
+      }
+    },
+    "cumulative_deficit": {
+      "verified": false,
+      "evidence": null,
+      "definition": null
+    }
+  },
+  "qaqc": {
+    "dnbr": {
+      "offset": null,
+      "reportedOffset": null
+    },
+    "baseline": {
+      "minimumYears": null
+    }
+  },
+  "fixed_r": {
+    "value": null,
+    "period": null,
+    "source": null
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "$comment": "Published equations. The parameters used in the study are not public: they come from data_private/config/study.json (see config/study.example.json). A method runs only when verified is true, evidence is given and its parameters are set.",
+  "nir_band": {
+    "verified": true,
+    "evidence": "Standard Sentinel-2 definitions",
+    "ndvi": "B8",
+    "ndmi": "B8A",
+    "nbr": "B8A"
+  },
+  "dnbr_offset_operation": {
+    "verified": false,
+    "evidence": null,
+    "operation": null,
+    "equation": "dNBR_corrected = NBR_pre - NBR_post - offset",
+    "question": "Set the operation and qaqc.dnbr.offset in the private study configuration."
+  },
+  "c_factor": {
+    "verified": false,
+    "evidence": null,
+    "formula": null,
+    "equation": "C = exp(-alpha * NDVI / (beta - NDVI)), limited to [min, max]",
+    "parameters": null,
+    "question": "Set the formula and its parameters in the private study configuration."
+  },
+  "r_factor": {
+    "verified": false,
+    "evidence": null,
+    "algorithm": null,
+    "equation": "R = sum of E * I30 over the erosive events in a window before the image; e = energyMax * (1 - energyA * exp(-energyB * i))",
+    "parameters": null,
+    "question": "Set the event rule, energy equation and window in the private study configuration."
+  },
+  "cumulative_deficit": {
+    "verified": false,
+    "evidence": null,
+    "definition": null,
+    "allowed": [
+      "time_integral_of_negative_anomaly"
+    ],
+    "question": "The definition has not been confirmed yet."
+  }
+}

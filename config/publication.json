@@ -1,0 +1,31 @@
+{
+  "$comment": "What a PUBLIC production build may contain. Default is deny. Enforced by pipeline/export and re-checked by pipeline/validation/validate_public_data.py.",
+  "productionApproved": false,
+  "productionApprovedNote": "Set to true only when the research data may be public. Until then no research data can be published to public/data/production.",
+  "siteCoordinates": "hidden",
+  "siteCoordinatesAllowed": [
+    "exact",
+    "generalized",
+    "hidden"
+  ],
+  "generalizeToMetres": 1000,
+  "siteValues": false,
+  "siteValuesNote": "Pixel values at a site (elevation, slope, NDVI series) can be matched to public rasters and reveal its position. They stay out unless this is true or coordinates are exact.",
+  "microbialData": false,
+  "fieldPhotos": false,
+  "surveyRecords": false,
+  "geotiffDownloads": false,
+  "restrictedSiteFields": [
+    "easting",
+    "northing",
+    "lon",
+    "lat",
+    "microbial"
+  ],
+  "publishVariables": [],
+  "publishFiles": [],
+  "numericValues": false,
+  "methodParameters": false,
+  "fixedR": false,
+  "derivableNote": "Publishing NDVI together with C, or raw together with corrected dNBR, lets a reader calculate the hidden parameters. The same holds for A with fixed R. Keep one of each pair private while methodParameters or fixedR is false."
+}

@@ -1,0 +1,42 @@
+# Publishes to GitHub Pages. Off until the repository variable ENABLE_PAGES_DEPLOY is "true"
+# and Settings > Pages > Source is "GitHub Actions".
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: vars.ENABLE_PAGES_DEPLOY == 'true'
+    uses: ./.github/workflows/validate-data.yml
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      # The base path follows the repository name. The build stops if private data is found in dist.
+      - run: npm run build
+        env:
+          VITE_DATA_MODE: ${{ vars.VITE_DATA_MODE || 'auto' }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - id: deploy
+        uses: actions/deploy-pages@v4

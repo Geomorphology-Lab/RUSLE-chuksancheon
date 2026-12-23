@@ -1,0 +1,33 @@
+{
+  "name": "Chuksancheon Watershed Observatory",
+  "subtitle": "Post-Wildfire Landscape Recovery & Soil Erosion Monitoring",
+  "region": "Chuksancheon watershed, Yeongdeok-gun, South Korea",
+  "approximateBasinAreaKm2": 8.4,
+  "satellite": "Sentinel-2 L2A",
+  "weatherStation": {
+    "network": "KMA AWS",
+    "id": "844"
+  },
+  "wildfire": {
+    "date": "2025-03-25",
+    "verified": false,
+    "note": "Assumed date. Confirm before a production release."
+  },
+  "referenceDates": {
+    "PRE": "2025-03-14",
+    "POST": "2025-04-08",
+    "AFTER": "2025-09-05"
+  },
+  "sites": [
+    "WF1",
+    "WF2",
+    "WF3",
+    "WF4",
+    "WF5",
+    "WF6",
+    "WF7",
+    "WF8",
+    "WF9",
+    "WF10"
+  ]
+}

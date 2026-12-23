@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "layers",
+  "anyOf": [
+    {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name_ko",
+          "name_en",
+          "category",
+          "variable",
+          "temporal_type",
+          "quality_status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name_ko": {
+            "type": "string"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "variable": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "temporal_type": {
+            "type": "string"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "period_start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "image_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "values_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bounds": {
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "corners": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "minItems": 4,
+                "maxItems": 4,
+                "description": "WGS84 [lon, lat]: top-left, top-right, bottom-right, bottom-left"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "crs": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "original_crs": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transform": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number"
+            },
+            "minItems": 6
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "nodata": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "legend": {
+            "type": [
+              "object",
+              "array",
+              "null"
+            ]
+          },
+          "valid_fraction": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "statistics": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "provenance_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quality_status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    {
+      "type": "object"
+    }
+  ]
+}

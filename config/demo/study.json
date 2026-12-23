@@ -1,0 +1,64 @@
+{
+  "synthetic": true,
+  "$comment": "SYNTHETIC settings of the demo and the tests. The numbers are invented round values and are not those of the study.",
+  "methods": {
+    "nir_band": {
+      "verified": true,
+      "evidence": "Demo placeholder, not the study method",
+      "ndvi": "synthetic",
+      "ndmi": "synthetic",
+      "nbr": "synthetic"
+    },
+    "dnbr_offset_operation": {
+      "verified": true,
+      "evidence": "Demo placeholder, not the study method",
+      "operation": "subtract"
+    },
+    "c_factor": {
+      "verified": true,
+      "evidence": "Demo placeholder, not the study method",
+      "formula": "exp_ndvi",
+      "parameters": {
+        "alpha": 1.6,
+        "beta": 1.1,
+        "min": 0.002,
+        "max": 0.9
+      }
+    },
+    "r_factor": {
+      "verified": true,
+      "evidence": "Demo placeholder, not the study method",
+      "algorithm": "EI30_window",
+      "parameters": {
+        "eventGapMinutes": 200,
+        "minimumEventMm": 8,
+        "minimum15MinMm": 4,
+        "energyMax": 0.25,
+        "energyA": 0.6,
+        "energyB": 0.04,
+        "windowDays": 300,
+        "input": "1-minute rainfall"
+      }
+    },
+    "cumulative_deficit": {
+      "verified": true,
+      "evidence": "Demo placeholder, not the study method",
+      "definition": "time_integral_of_negative_anomaly"
+    }
+  },
+  "qaqc": {
+    "dnbr": {
+      "offset": 0.02,
+      "reportedOffset": 0.02
+    },
+    "baseline": {
+      "minimumYears": 1
+    }
+  },
+  "fixed_r": {
+    "value": 4000,
+    "unit": "MJ mm ha⁻¹ h⁻¹ yr⁻¹",
+    "period": "synthetic",
+    "source": "Demo placeholder, not the study value"
+  }
+}
