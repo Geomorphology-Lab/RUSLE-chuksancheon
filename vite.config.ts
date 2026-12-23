@@ -27,6 +27,9 @@ function pagesOutput(dataMode: string): Plugin {
   };
 }
 
+// Anchored to this folder: a parent folder may be called work, as on GitHub's runners.
+const ROOT = fileURLToPath(new URL('.', import.meta.url)).replace(/\\/g, '/').replace(/\/$/, '').replace(/[()[\]{}!*?+@]/g, '\\$&');
+
 export default defineConfig(({ mode, command }) => {
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };
   const dataMode = env.VITE_DATA_MODE ?? 'auto';
@@ -36,7 +39,7 @@ export default defineConfig(({ mode, command }) => {
     plugins: [react(), tailwindcss(), pagesOutput(dataMode), privateData(), noPrivateInDist()],
     resolve: { alias: { '@config': fileURLToPath(new URL('./config', import.meta.url)), '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     worker: { format: 'es' },
-    server: { host: 'localhost', fs: { deny: ['.env', '.env.*', '*.{crt,pem,key}', '**/.git/**', '**/data_private/**', '**/work/**'] } },
+    server: { host: 'localhost', fs: { deny: ['.env', '.env.*', '*.{crt,pem,key}', '**/.git/**', '**/data_private/**', `${ROOT}/work/**`] } },
     build: { target: 'es2022', chunkSizeWarningLimit: 1100 },
     test: { environment: 'node', include: ['tests/unit/**/*.test.ts'] },
   };

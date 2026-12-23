@@ -76,4 +76,5 @@ test('the dev server does not hand out private files by another path', async ({ 
   expect((await request.get('private-data/manifest/dataset.json', { headers: { host: 'evil.example' } })).ok()).toBe(false);
   const abs = `${process.cwd()}/work/e2e/data_private/web_dataset/manifest/dataset.json`;
   for (const u of [`/@fs${abs}`, `/RUSLE-chuksancheon/@fs${abs}`, '/RUSLE-chuksancheon/work/e2e/data_private/web_dataset/manifest/dataset.json']) expect((await (await request.get(u)).text()).includes('Synthetic contract package'), u).toBe(false);
+  expect((await request.get(`/RUSLE-chuksancheon/@fs${process.cwd()}/work/e2e/package.tar.gz`)).status()).toBe(403);
 });
