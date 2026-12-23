@@ -1,6 +1,7 @@
 import { BarChart3, Camera, CloudRain, Database, FlaskConical, Layers, LayoutDashboard, Menu, Mountain, Sprout, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { ViewControls } from '@/components/contract';
 import { DateSelect } from '@/components/controls';
 import { Segmented } from '@/components/ui';
 import { project } from '@/config';
@@ -38,16 +39,16 @@ export function AppLayout() {
           </div>
         </div>
         {mode === 'private' && (
-          <div role="note" data-testid="private-banner" className="border-b border-line bg-teal-soft px-3 py-1 text-[13px]"><strong>PRIVATE</strong> {tx('Local research package, visible only on this computer. It is not part of any build.', '로컬 연구자료 패키지입니다. 이 컴퓨터에서만 보이며 배포 빌드에 포함되지 않습니다.')}</div>
+          <div role="note" data-testid="private-banner" className="border-b border-line bg-teal-soft px-3 py-1 text-[13px]"><strong>PRIVATE RESEARCH DATA</strong> {tx('Unpublished. Visible only on this computer and not part of any build.', '미공개 연구자료입니다. 이 컴퓨터에서만 보이며 배포 빌드에 포함되지 않습니다.')}</div>
         )}
         {synthetic ? (
           <div role="note" data-testid="demo-banner" className="flex items-center gap-2 border-b border-[#d9b44a] bg-demo px-3 py-1 text-[13px] text-demo-ink">
             <TriangleAlert size={15} className="shrink-0" aria-hidden />
             <span><strong>DEMO DATA</strong> {tx('Synthetic values in a fictional basin. Not observations of the Chuksancheon watershed.', '가상 유역의 합성 자료입니다. 축산천 유역의 관측 결과가 아닙니다.')}</span>
           </div>
-        ) : manifest.status === 'empty' && (
+        ) : manifest.status === 'empty' ? (
           <div role="note" className="border-b border-line bg-panel px-3 py-1 text-[13px]">{tx('No approved research data has been connected yet.', '연결된 연구자료가 아직 없습니다.')}</div>
-        )}
+        ) : mode === 'production' && <div role="note" data-testid="public-banner" className="border-b border-line bg-panel px-3 py-1 text-[13px]"><strong>PUBLIC DATA</strong> {tx('Approved for publication.', '공개 승인된 자료입니다.')}</div>}
       </header>
       <div className="flex flex-1">
         <nav id="nav" aria-label={tx('Pages', '페이지')} className={`${open ? 'block' : 'hidden'} fixed inset-0 top-14 z-20 overflow-y-auto bg-panel pt-8 lg:static lg:block lg:overflow-visible lg:w-48 lg:shrink-0 lg:border-r lg:border-line lg:pt-0`}>
@@ -64,9 +65,10 @@ export function AppLayout() {
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line bg-sunken px-3 py-1.5">
             <DateSelect />
+            <ViewControls />
             {sources.length > 1 && (
               <div className="ml-auto flex items-center gap-1.5"><span className="hidden text-muted sm:inline">{tx('Dataset', '자료')}</span>
-                <Segmented label={tx('Dataset', '자료')} value={mode} onChange={(source) => set({ source, pixel: null, polygon: [], drawing: false })} options={[...sources].reverse().map((s) => ({ value: s, label: { demo: 'Demo', production: 'Production', private: 'Private' }[s] }))} />
+                <Segmented label={tx('Dataset', '자료')} value={mode} onChange={(source) => set({ source, pixel: null, polygon: [], drawing: false })} options={[...sources].reverse().map((s) => ({ value: s, label: { demo: 'Demo', production: 'Public', private: 'Private' }[s] }))} />
               </div>
             )}
           </div>

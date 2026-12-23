@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "meteorology/rolling_r_<window>.json",
+  "type": "object",
+  "required": [
+    "meta",
+    "data"
+  ],
+  "properties": {
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "date",
+          "window_start_inclusive",
+          "window_end_exclusive"
+        ],
+        "patternProperties": {
+          "^R_[0-9]+_observed$": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "description": "One column R_<days>_observed holds the moving sum."
+      }
+    }
+  },
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
+}

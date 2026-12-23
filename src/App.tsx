@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useMemo, type ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loading } from '@/components/ui';
 import { DataContext, useAsync } from '@/hooks/data';
@@ -36,7 +36,9 @@ class Boundary extends Component<{ children: ReactNode }, { error?: Error }> {
 
 export function App() {
   const source = useApp((s) => s.source);
-  const { data, error } = useAsync(`dataset|${source}`, () => loadDataset(source));
+  const { series, quality, method } = useApp();
+  const { data: loaded, error } = useAsync(`dataset|${source}`, () => loadDataset(source));
+  const data = useMemo(() => loaded && { ...loaded.withView({ series, quality, method }), sources: loaded.sources }, [loaded, series, quality, method]);
   if (error) return <Problem detail={error} />;
   if (!data) return <Loading className="min-h-dvh" />;
   const page = (el: ReactNode) => <Boundary><Suspense fallback={<Loading className="min-h-96" />}>{el}</Suspense></Boundary>;

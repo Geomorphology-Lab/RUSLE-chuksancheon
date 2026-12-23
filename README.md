@@ -2,7 +2,7 @@
 
 영덕군 축산천 유역의 산불 후 식생 회복과 토양침식을 보는 연구용 웹 GIS 대시보드입니다. Sentinel-2 L2A와 기상청 AWS 844 자료를 20 m 격자(EPSG:32652)에서 다룹니다.
 
-> **현재 상태:** 저장소에는 가상 유역의 합성 자료(DEMO DATA)만 있습니다. 실제 연구자료와 외부 API는 아직 연결되지 않았습니다.
+> **현재 상태:** 저장소에는 가상 유역의 합성 자료(DEMO DATA)만 있습니다. 실제 연구자료는 각자의 컴퓨터에서만 연결해 봅니다. RUSLE 결과의 기본 방법 버전은 v1.1 검증이 끝날 때까지 정하지 않습니다. 외부 API는 연결되지 않았습니다.
 
 ## 로컬 실행
 
@@ -23,8 +23,10 @@ npm run dev
 | `npm run build` / `npm run preview` | 배포용 빌드 / 미리보기 |
 | `npm run check` | 타입, 린트, 단위 테스트, 빌드, 비공개 자료 유출 테스트 |
 | `npm run e2e` | Playwright 브라우저 테스트 |
-| `npm run data:import -- <파일>` | 연구자료 패키지 설치 |
+| `npm run data:connect -- <폴더>` | 전달받은 파일을 한 번에 설치 |
+| `npm run data:import -- <파일>` | 파일 하나 설치 |
 | `npm run data:validate` | 설치된 자료 검사 |
+| `npm run test:real` | 설치된 실제 자료를 Rasterio와 비교 |
 | `npm run data:publish -- --dry-run` | 공개될 파일 미리보기 |
 | `npm run audit:public` | push 전 전체 커밋 이력의 비공개 정보 검사 |
 
@@ -46,17 +48,18 @@ bash pipeline/demo/build.sh
 
 ## 실제 연구자료 연결
 
-분석 환경에서 만든 패키지를 `npm run data:import`로 넣습니다. 자료는 Git에서 제외된 `data_private/`에 저장되고 localhost 개발 서버에서만 보입니다. 절차와 형식은 [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md)에 있습니다.
+전달받은 파일을 한 폴더에 두고 `npm run data:connect -- <폴더>`를 실행합니다. 자료는 Git에서 제외된 `data_private/`에 저장되고 localhost 개발 서버에서만 보입니다.
 
-필요한 자료:
+- `chuksancheon_web_dataset_private_v1.tar.gz`, `data_contract_v1.zip`, `chuksancheon_pipeline_v1.tar.gz`, `SHA256SUMS`
+- `study.json`: 연구 매개변수와 방법 버전. 형식은 `config/study.example.json`. 있으면 `expected.json`(실제 자료 검사용 개수)과 `audit.json`(push 전 검사 패턴)도 함께
 
-- [ ] `chuksancheon_web_dataset_private_v1.tar.gz`
-- [ ] `data_contract_v1.zip` (JSON Schema 최종 기준)
-- [ ] `chuksancheon_pipeline_v1.tar.gz`
-- [ ] `data_private/config/study.json` (연구 매개변수, 예시는 `config/study.example.json`)
-- [ ] 누적 식생 결손의 정의
-- [ ] 산불 발생일 확인 (현재 2025-03-25, 확인 필요로 표시)
-- [ ] 공개할 레이어와 통계의 승인 범위
+절차, 형식, 임시 규격과의 차이는 [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md)에 있습니다.
+
+| 모드 | 내용 |
+|---|---|
+| DEMO DATA | 지어낸 값. 공개 사이트의 기본 |
+| PRIVATE RESEARCH DATA | 실제 자료. localhost에서만 |
+| PUBLIC DATA | 공개를 승인한 자료. 현재 없음 |
 
 ## 구조
 
@@ -97,7 +100,7 @@ data_private/   비공개 연구자료와 연구 매개변수, Git 제외
 - 실패 로그는 Actions artifact로 30일 보관됩니다.
 - `productionApproved`가 false이면 원자료만 비공개 저장소에 쌓이고 공개되지 않습니다.
 - 기상청 주소와 열 이름(`config/kma.json`)은 실제 키로 확인하지 않았습니다. 켜기 전에 한 번 요청해 확인하십시오.
-- 자동 갱신은 `source/catalog.json` 형식의 원자료를 씁니다. 전달받을 `web_dataset` 패키지와는 별도 경로이며, 두 경로를 합치는 방식은 파이프라인 패키지를 받은 뒤 정합니다.
+- 자동 갱신은 `source/catalog.json` 형식의 원자료를 씁니다. `web_dataset` 패키지와는 별도 경로이며 합치지 않았습니다.
 
 ## 방법과 품질검증
 
@@ -110,14 +113,17 @@ data_private/   비공개 연구자료와 연구 매개변수, Git 제외
 - 9개 화면, 영어·한국어 전환, 데스크톱·태블릿·모바일
 - 지도: 레이어 45종, 시점 이동과 재생, 전후 비교, 픽셀 조회, 폴리곤 통계, 범례 필터, PNG·CSV·GeoTIFF
 - R × C 시나리오 16종, 고정 R 비교, 피해등급별 통계
-- 패키지 설치·검사·공개 명령과 어댑터 (합성 패키지로 검증)
+- 실제 계약(v1) 연결: 시계열·유효면적 기준 전환, 레이어 정보, GeoTIFF 픽셀 조회, 시간 강수
+- 방법 버전: 역할과 계수 표시, 버전별 필터, 같은 지도에서 두 버전 비교
+- 패키지 설치·검사·공개 명령
 - 비공개 자료 유출 방지와 자동 테스트
 
 ## 아직 되지 않은 것
 
-- 실제 연구자료 표시: 패키지를 받지 못했습니다.
-- 전달될 계약과의 호환: 임시 스키마로만 확인했습니다.
+- RUSLE 기본 버전: v1.1 패키지의 검증 결과를 기다립니다.
+- 실제 자료의 공개 범위: 승인된 항목이 없습니다.
+- 산불 발생일(2025-03-25): 확인이 필요합니다.
 - Google Earth Engine과 기상청 API: 실제 인증정보로 실행한 적이 없습니다.
 - R 자동 갱신: 1분 강수 자료원이 필요합니다.
-- 누적 식생 결손: 정의가 확인되지 않아 production에서 꺼져 있습니다.
+- 누적 식생 결손의 자동 계산: 꺼져 있습니다. 패키지에 포함된 결과만 표시합니다.
 - GitHub Pages 배포와 Actions 실행: 아직 하지 않았습니다.

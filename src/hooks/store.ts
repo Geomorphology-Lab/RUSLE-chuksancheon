@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { SourceMode } from '@/services/data';
+import type { QualityMode } from '@/types/data';
 import type { LegendFilter } from '@/utils/palette';
 
 export type Lang = 'en' | 'ko';
@@ -12,6 +13,11 @@ export interface AppState {
   /** null means the latest valid observation */
   date: string | null;
   layer: string;
+  /** Satellite series shown. Different series are never merged. */
+  series: string;
+  quality: QualityMode;
+  /** C factor version of the RUSLE results: null is the declared primary version, 'all' is no filter. */
+  method: string | null;
   opacity: number;
   overlays: { boundary: boolean; streams: boolean; sites: boolean; photos: boolean; survey: boolean; basemap: boolean };
   sites: string[];
@@ -30,7 +36,7 @@ export const MAX_SITES = 8;
 export const useApp = create<AppState>()(
   persist(
     (set) => ({
-      lang: 'en', source: null, date: null, layer: 'ndvi', opacity: 0.9,
+      lang: 'en', source: null, date: null, layer: 'ndvi', series: 's2_monthly_v1', quality: 'research', method: null, opacity: 0.9,
       overlays: { boundary: true, streams: true, sites: true, photos: false, survey: false, basemap: false },
       sites: ['WF1', 'WF2', 'WF3'], pixel: null, polygon: [], drawing: false, filters: {},
       set: (patch) => set(patch),
@@ -43,8 +49,8 @@ export const useApp = create<AppState>()(
       }),
     }),
     {
-      name: 'chuksancheon-view', version: 1, storage: createJSONStorage(() => sessionStorage),
-      partialize: ({ lang, source, date, layer, opacity, overlays, sites }) => ({ lang, source, date, layer, opacity, overlays, sites }),
+      name: 'chuksancheon-view', version: 2, storage: createJSONStorage(() => sessionStorage),
+      partialize: ({ lang, source, date, layer, series, quality, method, opacity, overlays, sites }) => ({ lang, source, date, layer, series, quality, method, opacity, overlays, sites }),
     },
   ),
 );

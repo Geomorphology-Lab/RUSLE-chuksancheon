@@ -54,7 +54,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-muted">{label}</span>{children}</label>;
+  return <label className="flex min-w-0 max-w-full items-center gap-1.5"><span className="shrink-0 text-muted">{label}</span>{children}</label>;
 }
 
 export function CsvButton({ onClick, label = 'CSV', disabled }: { onClick: () => void; label?: string; disabled?: boolean }) {
@@ -67,7 +67,7 @@ export function Note({ children }: { children: ReactNode }) {
 
 export function KeyValue({ rows }: { rows: [ReactNode, ReactNode, ReactNode?][] }) {
   return (
-    <dl className="grid grid-cols-[minmax(0,1fr)_auto] text-[13px]">
+    <dl className="grid content-start grid-cols-[minmax(5.5rem,1fr)_minmax(0,auto)] text-[13px]">
       {rows.map(([k, v, unit], i) => (
         <div key={i} className="col-span-2 grid grid-cols-subgrid items-baseline gap-3 border-b border-line/60 py-1 last:border-0">
           <dt className="text-muted">{k}</dt>

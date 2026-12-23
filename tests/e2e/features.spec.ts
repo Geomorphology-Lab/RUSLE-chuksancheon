@@ -89,7 +89,7 @@ test('terrain: every relation draws with every chart type', async ({ page }) => 
 test('production without approved data says so on every page and never shows demo values', async ({ page }) => {
   const problems = watch(page);
   await open(page, '', 'Overview');
-  await page.getByRole('radio', { name: 'Production' }).click();
+  await page.getByRole('radio', { name: 'Public' }).click();
   await expect(page.getByTestId('demo-banner')).toHaveCount(0); await expect(page.getByText('No approved research data has been connected yet.')).toBeVisible();
   await expect(page.getByTestId('kpi').nth(2)).toContainText('Data unavailable');
   await open(page, 'methods', 'Data & Methods'); await expect(page.getByText('exp(−α · NDVI / (β − NDVI))')).toBeVisible(); await expect(page.getByText('Not public').first()).toBeVisible();

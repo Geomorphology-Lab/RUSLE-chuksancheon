@@ -4,8 +4,8 @@ import { StatsTable } from '@/components/StatsTable';
 import { useData, useGrid, useLayer, useStats } from '@/hooks/data';
 import { useTx } from '@/i18n';
 import { saveCsv } from '@/utils/download';
-import { day, num } from '@/utils/format';
-import { pixelAreaHa } from '@/utils/raster';
+import { DAY, day, num } from '@/utils/format';
+import { assetKey, pixelAreaHa } from '@/utils/raster';
 
 /** CSV export that carries the data status in the file name and the first lines. */
 export function useCsv() {
@@ -21,7 +21,7 @@ export function LayerStats({ id, date }: { id: string; date: string }) {
   const { manifest } = useData();
   const layer = useLayer(id), { stats, source, loading } = useStats(id, date);
   if (loading) return <Loading />;
-  if (layer.kind === 'rgb') return <Unavailable reason={tx('Colour composites have no single value to summarise.', '컬러합성 영상은 통계를 계산하지 않습니다.')} />;
+  if (layer.kind === 'rgb' || (layer.entries && !layer.asset?.files[assetKey(layer, date)] && layer.entries[assetKey(layer, date)] && !stats)) return <Unavailable reason={tx('This is a display image without values, so there are no statistics.', '값이 없는 표시용 영상이라 통계를 계산하지 않습니다.')} />;
   if (!stats) return <Unavailable reason={layer.unavailableReason ?? tx('No values for this layer and date.', '이 레이어와 날짜의 값이 없습니다.')} />;
   if (layer.kind === 'categorical') return <ClassShares id={id} date={date} />;
   return (
@@ -34,7 +34,7 @@ export function LayerStats({ id, date }: { id: string; date: string }) {
 
 export function useClassAreas(id: string, date: string, mask?: Uint8Array) {
   const { manifest } = useData(), layer = useLayer(id);
-  const { data } = useGrid(id, date);
+  const { data } = useGrid(id, date, !mask);
   return useMemo(() => {
     if (!data || !manifest.grid) return null;
     const count = new Map<number, number>();
@@ -62,6 +62,11 @@ export function useStudyMarks(): { x: number; name: string }[] {
   const { manifest } = useData();
   return useMemo(() => (['PRE', 'POST', 'AFTER'] as const).flatMap((k) => { const d = manifest.conditions[k]; return d ? [{ x: day(d), name: k }] : []; }),
   [manifest]);
+}
+
+/** Inserts an empty point where two observations are more than `days` apart, so a line never bridges a missing scene. */
+export function withGaps(points: [number, number | null][], days = 62): [number, number | null][] {
+  return points.flatMap((p, i) => (i && p[0] - points[i - 1][0] > days * DAY ? [[points[i - 1][0] + DAY, null] as [number, null], p] : [p]));
 }
 
 /** Observation date nearest to a clicked time. */

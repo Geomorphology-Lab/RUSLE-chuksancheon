@@ -51,5 +51,20 @@
     "value": null,
     "period": null,
     "source": null
-  }
+  },
+  "method_versions": [
+    {
+      "id": "example_v1",
+      "label": "Shown in the interface",
+      "model_role": "unresolved",
+      "alpha": null,
+      "beta": null,
+      "c_floor": null,
+      "c_max": null,
+      "note": null,
+      "match": [
+        "id_pattern_*"
+      ]
+    }
+  ]
 }

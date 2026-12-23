@@ -1,5 +1,6 @@
 import type { Derive, GridSpec, Layer, LayerAsset, Manifest, RFactorFile } from '@/types/data';
 import { lonLatToUtm, utmToLonLat } from './utm';
+import { GridCache } from './gridCache';
 import { describe } from './stats';
 
 /** One value per cell, row-major from the north-west corner. NaN is NoData. */
@@ -73,21 +74,21 @@ export function cellsInPolygon(grid: GridSpec, ring: [number, number][]): Uint8A
 
 export const pixelAreaHa = (g: GridSpec) => Math.abs(g.transform[0] * g.transform[4]) / 10000;
 
-type Fetcher = (path: string) => Promise<ArrayBuffer>;
+type Fetcher = (path: string, signal?: AbortSignal) => Promise<ArrayBuffer>;
+
+/** Key of a layer's file for a date: the date itself, its month for a climatology, or 'static'. */
+export const assetKey = (l: Pick<Layer, 'temporal'>, date: string) => (l.temporal === 'static' ? 'static' : l.temporal === 'monthly' && date.length > 2 ? date.slice(5, 7) : date);
 
 /** Loads numeric grids and evaluates the derived layers declared in the manifest. */
 export class RasterStore {
-  private cache = new Map<string, Promise<Grid>>();
   private layers: Map<string, Layer>;
-  readonly manifest: Manifest;
-  private rFactor: RFactorFile | null;
-  private load: Fetcher;
 
-  /** `readGrid` reads files whose asset dtype is 'external' and returns them on the reference grid. */
-  constructor(manifest: Manifest, rFactor: RFactorFile | null, load: Fetcher, private readGrid?: (path: string) => Promise<Grid>) {
-    this.manifest = manifest;
-    this.rFactor = rFactor;
-    this.load = load;
+  /**
+   * `readGrid` reads files whose asset dtype is 'external' and returns them on the reference grid.
+   * Stores that show the same files (other series, other method version) share one cache; `scope`
+   * separates the grids they calculate.
+   */
+  constructor(readonly manifest: Manifest, private rFactor: RFactorFile | null, private load: Fetcher, private readGrid?: (path: string, signal: AbortSignal) => Promise<Grid>, readonly cache = new GridCache(), private scope = '') {
     this.layers = new Map(manifest.layers.map((l) => [l.id, l]));
   }
 
@@ -98,9 +99,7 @@ export class RasterStore {
     return [id, at === 'month' ? date.slice(5, 7) : at === 'date' ? date : (this.manifest.conditions[at as 'PRE'] ?? '')];
   }
 
-  private fileKey(layer: Layer, key: string): string | undefined {
-    return layer.asset?.files[layer.temporal === 'static' ? 'static' : key];
-  }
+  private file(layer: Layer, date: string): string | undefined { return layer.asset?.files[assetKey(layer, date)]; }
 
   rValue(date: string, mode: 'date' | 'fixed'): number | null {
     return (mode === 'fixed' ? this.rFactor?.fixed?.value : this.rFactor?.byDate[date]) ?? null;
@@ -109,7 +108,7 @@ export class RasterStore {
   available(id: string, key: string): boolean {
     const l = this.layers.get(id);
     if (!l || !key) return false;
-    if (this.fileKey(l, key)) return true;
+    if (this.file(l, key)) return true;
     const d = l.derive;
     if (!d || !this.manifest.grid) return false;
     const has = (ref: string) => this.available(...this.ref(ref, key));
@@ -123,31 +122,49 @@ export class RasterStore {
     }
   }
 
-  grid(id: string, key: string): Promise<Grid> {
-    const l = this.layers.get(id);
-    const k = `${id}@${l?.temporal === 'static' ? 'static' : key}`;
-    let hit = this.cache.get(k);
-    if (!hit) {
-      hit = this.compute(id, key);
-      this.cache.set(k, hit);
-      hit.catch(() => this.cache.delete(k));
-    }
-    return hit;
+  private cacheKey(l: Layer | undefined, id: string, key: string): string {
+    return (l && this.file(l, key)) || `${this.scope}#${id}@${l?.temporal === 'static' ? 'static' : key}`;
   }
 
-  private async compute(id: string, key: string): Promise<Grid> {
+  grid(id: string, key: string, signal?: AbortSignal): Promise<Grid> {
+    return this.cache.get(this.cacheKey(this.layers.get(id), id, key), (s) => this.compute(id, key, s), signal);
+  }
+
+  /** The grid with every cell outside the basin set to NoData. Packages deliver a mask; the demo grids stop at the basin anyway. */
+  inBasin(id: string, key: string, signal?: AbortSignal): Promise<Grid> {
+    if (!this.available('basin_mask', 'static')) return this.grid(id, key, signal);
+    return this.cache.get(`${this.cacheKey(this.layers.get(id), id, key)}#basin`, async (s) => combine(...(await Promise.all([this.grid(id, key, s), this.grid('basin_mask', 'static', s)])), (v, m) => (m === 1 ? v : NaN)), signal);
+  }
+
+  /** Value of one cell on many dates. A few files at a time, and no more once the signal is aborted. */
+  async sample(id: string, dates: string[], index: number, signal?: AbortSignal, progress?: (done: number) => void): Promise<number[]> {
+    const out = new Array<number>(dates.length), queue = dates.map((_, i) => i);
+    let done = 0;
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let i = queue.shift(); i !== undefined; i = queue.shift()) { out[i] = (await this.grid(id, dates[i], signal))[index]; progress?.(++done); }
+    }));
+    return out;
+  }
+
+  /** Frees the grids of a layer that is no longer shown. */
+  release(id: string, keep?: string): void {
+    const l = this.layers.get(id), files = new Set(Object.entries(l?.asset?.files ?? {}).filter(([k]) => k !== keep && k !== 'static').map(([, f]) => f));
+    this.cache.release((k) => files.has(k.replace(/#basin$/, '')));
+  }
+
+  private async compute(id: string, key: string, signal: AbortSignal): Promise<Grid> {
     const l = this.layers.get(id), g = this.manifest.grid;
     if (!l || !g || !this.available(id, key)) throw new Error(`${id} is not available for ${key}`);
-    const file = this.fileKey(l, key);
-    if (file && l.asset?.dtype === 'external') return this.readGrid!(file);
-    if (file && l.asset) return decodeGrid(await gunzip(await this.load(file)), l.asset, g.width * g.height);
-    return this.derive(l.derive!, key);
+    const file = this.file(l, key);
+    if (file && l.asset?.dtype === 'external') return this.readGrid!(file, signal);
+    if (file && l.asset) return decodeGrid(await gunzip(await this.load(file, signal)), l.asset, g.width * g.height);
+    return this.derive(l.derive!, key, signal);
   }
 
-  private async derive(d: Derive, date: string): Promise<Grid> {
-    const get = (ref: string) => this.grid(...this.ref(ref, date));
+  private async derive(d: Derive, date: string, signal: AbortSignal): Promise<Grid> {
+    const get = (ref: string) => this.grid(...this.ref(ref, date), signal);
     switch (d.op) {
-      case 'copy': return get(d.a);
+      case 'copy': return (await get(d.a)).slice();
       case 'diff': return combine(...(await Promise.all([get(d.a), get(d.b)])), (x, y) => x - y);
       case 'ratio': return combine(...(await Promise.all([get(d.a), get(d.b)])), (x, y) => (y > 0 ? x / y : NaN));
       case 'hotspot': {
@@ -155,18 +172,18 @@ export class RasterStore {
         const limit = describe(ref)?.p95 ?? NaN;
         return a.map((x) => (Number.isNaN(x) ? NaN : x >= limit ? 1 : 0));
       }
-      case 'rusle': return this.soilLoss(this.rValue(date, d.r)!, date);
-      case 'r': return this.uniform(this.rValue(date, 'date')!);
-      case 'constant': return this.uniform(this.rFactor?.p ?? 1);
+      case 'rusle': return this.soilLoss(this.rValue(date, d.r)!, date, signal);
+      case 'r': return this.uniform(this.rValue(date, 'date')!, signal);
+      case 'constant': return this.uniform(this.rFactor?.p ?? 1, signal);
     }
   }
 
-  private async uniform(v: number): Promise<Grid> {
-    return (await this.grid('dem', 'static')).map((x) => (Number.isNaN(x) ? NaN : v));
+  private async uniform(v: number, signal: AbortSignal): Promise<Grid> {
+    return (await this.grid('dem', 'static', signal)).map((x) => (Number.isNaN(x) ? NaN : v));
   }
 
-  async soilLoss(r: number, cDate: string): Promise<Grid> {
-    const [k, ls, c] = await Promise.all([this.grid('k_factor', 'static'), this.grid('ls_factor', 'static'), this.grid('c_factor', cDate)]);
+  async soilLoss(r: number, cDate: string, signal?: AbortSignal): Promise<Grid> {
+    const [k, ls, c] = await Promise.all([this.grid('k_factor', 'static', signal), this.grid('ls_factor', 'static', signal), this.grid('c_factor', cDate, signal)]);
     return soilLoss(r, k, ls, c, this.rFactor?.p ?? 1);
   }
 }

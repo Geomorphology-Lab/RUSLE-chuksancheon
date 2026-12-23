@@ -1,47 +1,69 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { adaptWebDataset } from '@/services/contract/adapter';
-import { layerIdFor, numOf, percent, rowsOf } from '@/services/contract/fields';
+import { adaptWebDataset, readDaily, readEvents, readGroups, readScenarios, scenarioMethod } from '@/services/contract/adapter';
 import { readLegend, unitText } from '@/services/contract/legend';
-import { CONTRACT_PATHS, type ContractFiles, type ContractLayer } from '@/services/contract/types';
-import { readNpy, readValues, toAffine } from '@/services/contract/values';
+import { CORE_FILES, rollingPath, type ContractLayer, type CoreFiles, valueSpec } from '@/services/contract/types';
+import { decodeValues, latticeOffset } from '@/services/contract/values';
+import { withoutPaths } from '@/services/providers/webDatasetProvider';
+import { GridCache } from '@/utils/gridCache';
 import { RasterStore } from '@/utils/raster';
+import { describe as stats } from '@/utils/stats';
 import { findPrivateFiles, sensitive, studyParameters } from '../../scripts/data/lib.mjs';
 import { isLocalRequest } from '../../scripts/data/vite-private.mjs';
-import { DATES, H, makePackage, T, W } from './makePackage.mjs';
+import { declareMethods, EARLY, makePackage, SCENES, STUDY, T, VERSIONS, W } from './makePackage.mjs';
 
+type Files = Record<string, string | Buffer>;
 const dir = mkdtempSync(path.join(tmpdir(), 'contract-')), home = path.join(dir, 'data_private'), good = path.join(dir, 'chuksancheon_web_dataset_private_v1.tar.gz');
-let files: Record<string, string | Buffer>;
+let files: Files;
 const script = (name: string, ...args: string[]) => {
   try { return { ok: true, out: execFileSync('node', [`scripts/data/${name}.mjs`, ...args], { env: { ...process.env, PRIVATE_DATA_DIR: home }, encoding: 'utf8', stdio: 'pipe' }) }; } catch (e) { const x = e as { stdout: string; stderr: string }; return { ok: false, out: x.stdout + x.stderr }; }
 };
-const contract = () => Object.fromEntries(CONTRACT_PATHS.map((p) => [p, files[p] ? JSON.parse(String(files[p])) : null])) as ContractFiles;
+const json = (p: string, from = files) => (from[p] ? JSON.parse(String(from[p])) : null);
+const core = (from = files) => ({ ...Object.fromEntries(CORE_FILES.map((p) => [p, json(p, from)])), rolling: json(rollingPath(json('manifest/dataset.json', from))!, from) }) as CoreFiles;
+const edit = (f: Files, p: string, change: (d: never) => void) => { const d = JSON.parse(String(f[p])); change(d as never); f[p] = JSON.stringify(d); };
+const adapt = (want = {}, study: typeof STUDY | null = STUDY, from = files) => adaptWebDataset(core(from), 'private', want, study);
+const OLD = VERSIONS[0].id, NEW = VERSIONS[1].id;
 beforeAll(async () => { files = await makePackage(good); });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('data:import', () => {
-  it('installs a valid package and validates it', () => {
+  it('installs a valid package and verifies every file', () => {
     const r = script('import', good);
-    expect(r.out).toContain('valid'); expect(r.ok).toBe(true);
-    expect(existsSync(path.join(home, 'web_dataset/manifest/layers.json'))).toBe(true);
-    expect(script('validate').ok).toBe(true);
+    expect(r.out).toContain('valid'); expect(r.ok).toBe(true); expect(r.out).toContain(`${Object.keys(files).length - 1} verified by SHA-256`);
+    expect(existsSync(path.join(home, 'web_dataset/manifest/layers.json'))).toBe(true); expect(script('validate').ok).toBe(true);
   });
   it('keeps the installed package when a new one is broken', async () => {
     const bad = path.join(dir, 'bad.tar.gz');
-    await makePackage(bad, (f) => { delete f['layers/static/slope.bin']; f['layers/static/k_factor.bin'] = Buffer.alloc(8); });
+    await makePackage(bad, (f) => { delete f['layers/static/slope.tif']; edit(f, 'manifest/observations.json', (d: { observations: unknown[] }) => { d.observations.pop(); }); });
     const r = script('import', bad);
-    expect(r.ok).toBe(false); expect(r.out).toContain('values_url not found'); expect(r.out).toContain('8 bytes');
+    expect(r.ok).toBe(false); expect(r.out).toContain('values_url not found'); expect(r.out).toContain('scene records: the package declares');
     expect(script('validate').ok).toBe(true);
   });
-  it('rejects a wrong value CRS and NoData = 0', async () => {
+  it('refuses a file that differs from its SHA-256', async () => {
+    const bad = path.join(dir, 'changed.tar.gz');
+    await makePackage(bad, (f) => { f.SHA256SUMS = `${'0'.repeat(64)}  layers/static/slope.tif`; });
+    const r = script('import', bad); expect(r.ok).toBe(false); expect(r.out).toContain('slope.tif: SHA-256 differs');
+  });
+  it('refuses an archive that differs from the delivered SHA256SUMS', () => {
+    const box = path.join(dir, 'delivery'); mkdirSync(box); cpSync(good, path.join(box, 'web_dataset.tar.gz')); writeFileSync(path.join(box, 'SHA256SUMS'), `${'0'.repeat(64)}  web_dataset.tar.gz\n`);
+    const r = script('import', path.join(box, 'web_dataset.tar.gz')); expect(r.ok).toBe(false); expect(r.out).toContain('Nothing was imported');
+  });
+  it('connects a whole delivery and never replaces the study configuration', async () => {
+    const box = path.join(dir, 'whole'), { zipSync, strToU8 } = await import('fflate'); mkdirSync(box); cpSync(good, path.join(box, 'web_dataset.tar.gz')); writeFileSync(path.join(box, 'study.json'), '{"a":1}');
+    writeFileSync(path.join(box, 'data_contract_v1.zip'), zipSync({ 'schemas/version.schema.json': strToU8('{"type":"object"}') }));
+    expect(script('connect', box).ok).toBe(true); const own = path.join(home, 'config/study.json'); expect(readFileSync(own, 'utf8')).toBe('{"a":1}');
+    writeFileSync(own, '{"b":2}'); expect(script('connect', box).ok).toBe(true); expect(readFileSync(own, 'utf8')).toBe('{"b":2}');
+    rmSync(path.join(home, 'config'), { recursive: true }); rmSync(path.join(home, 'contract'), { recursive: true });
+  });
+  it('rejects a wrong value CRS, NoData = 0 and an unknown role', async () => {
     const bad = path.join(dir, 'crs.tar.gz');
-    await makePackage(bad, (f) => { const m = JSON.parse(String(f['manifest/layers.json'])); m.layers[0].original_crs = 'EPSG:5179'; m.layers[1].nodata = 0; f['manifest/layers.json'] = JSON.stringify(m); });
+    await makePackage(bad, (f) => edit(f, 'manifest/layers.json', (m: { layers: ContractLayer[] }) => { m.layers[0].original_crs = 'EPSG:5179'; m.layers[1].nodata = 0; m.layers[2].model_role = 'best'; }));
     const { out } = script('import', bad);
-    expect(out).toContain('EPSG:5179'); expect(out).toContain('nodata = 0');
+    expect(out).toContain('EPSG:5179'); expect(out).toContain('nodata = 0'); expect(out).toContain('unknown model_role best');
   });
   it('refuses paths that leave the import folder', async () => {
     const { zipSync, strToU8 } = await import('fflate'), z = path.join(dir, 'evil.zip');
@@ -60,48 +82,91 @@ describe('data:import', () => {
 });
 
 describe('adapter', () => {
+  const layerOf = (a: ReturnType<typeof adapt>, id: string) => a.manifest.layers.find((l) => l.id === id)!;
   it('maps the package to the model the pages use', () => {
-    const a = adaptWebDataset(contract(), 'private'), id = (x: string) => a.manifest.layers.find((l) => l.id === x)!;
-    expect(a.issues).toEqual([]); expect(a.synthetic).toBe(true);
-    expect(a.manifest.dates.map((d) => d.date)).toEqual(DATES); expect(a.manifest.latestValid).toBe(DATES[3]);
-    expect(Object.keys(id('ndvi').asset!.files)).toEqual(DATES); expect(id('ndvi').domain).toEqual([0, 0.9]); expect(id('ndvi').colors).toHaveLength(4);
-    expect(id('ndvi_anomaly').asset).toBeTruthy(); expect(id('rusle_a').unit).toBe('t ha⁻¹ yr⁻¹');
-    expect(id('burn_severity').classes).toHaveLength(5); expect(id('cumulative_deficit').unavailableReason).toContain('No definition');
-    expect(a.rFactor!.byDate[DATES[0]]).toBe(5000); expect(a.rFactor!.fixed!.value).toBe(4000);
-    expect(a.indices!.observations[1].a).toBeGreaterThan(0); expect(a.groups!.groupings.severity.classes).toHaveLength(5); expect(a.groups!.groupings.slope).toBeTruthy();
-    expect(a.events!.events[0]).toMatchObject({ i30: 21, durationH: 6.5 }); expect(a.scenarios![0]).toMatchObject({ r: 'PRE', c: 'POST', mean: 12.3 });
+    const a = adapt();
+    expect(a.issues).toEqual([]); expect(a.synthetic).toBe(true); expect(a.manifest.latestValid).toBe(SCENES.at(-1)![0]);
+    expect(layerOf(a, 'ndvi').colors).toHaveLength(33); expect(layerOf(a, 'burn_severity').classes).toHaveLength(5); expect(layerOf(a, 'true_color').asset!.files).toEqual({});
+    expect(Object.keys(layerOf(a, 'ndvi_baseline').asset!.files)).toHaveLength(12); expect(layerOf(a, 'nbr_anomaly').unavailableReason).toContain('no NBR baseline');
+    expect(a.rFactor!.fixed!.value).toBe(4000); expect(a.rFactor!.fixedCheck).toBe(3999.5); expect(a.rFactor!.windowDays).toBe(90);
   });
-  it('reads the values and reproduces the delivered soil loss', async () => {
-    const a = adaptWebDataset(contract(), 'private'), buf = (p: string) => { const b = files[p] as Buffer; return Promise.resolve(new Uint8Array(b).buffer as ArrayBuffer); };
-    const store = new RasterStore(a.manifest, a.rFactor, buf, (p) => readValues(a.values.get(p)!, a.manifest.grid!, buf, () => Promise.resolve(null)));
-    const [dem, given, calc] = await Promise.all([store.grid('dem', 'static'), store.grid('rusle_a', DATES[1]), store.soilLoss(5000, DATES[1])]);
-    const i = 25 * W + 30;
-    expect(dem[i]).toBe(340); expect(dem[0]).toBeNaN(); expect(given[0]).toBeNaN(); expect(Math.abs(calc[i] / given[i] - 1)).toBeLessThan(1e-5);
+  it('keeps every scene in the list and filters only what is shown', () => {
+    const dates = (quality: string) => adapt({ quality }).manifest.dates.map((d) => d.date), pass = (min: number) => SCENES.filter(([, v]) => v >= min).map(([d]) => d);
+    expect(dates('research')).toEqual(pass(0.7)); expect(dates('strict')).toEqual(pass(0.85)); expect(dates('all')).toHaveLength(SCENES.length); expect(adapt({ quality: 'strict' }).scenes).toHaveLength(SCENES.length + EARLY.length);
   });
-  it('does not show a rejected layer', () => {
-    const c = contract(); (c['manifest/layers.json'] as { layers: ContractLayer[] }).layers[0].quality_status = 'FAILED';
-    const a = adaptWebDataset(c, 'private');
-    expect(a.manifest.layers.find((l) => l.id === 'dem')!.asset).toBeUndefined(); expect(a.issues[0]).toContain('quality_status');
+  it('gives a scene without valid pixels no index, no zero and no earlier value', () => {
+    const a = adapt({ quality: 'all' }), empty = SCENES.find(([, v]) => v === 0)![0], o = a.indices!.observations.find((x) => x.date === empty)!;
+    expect([o.ndvi, o.ndmi, o.nbr]).toEqual([null, null, null]); expect(a.manifest.layers.filter((l) => l.entries?.[empty]).map((l) => l.id).sort()).toEqual(['scl', 'valid_mask']); expect(a.empty).toEqual([`dndvi_${empty.replaceAll('-', '')}`]);
   });
-  it('places a cropped grid by whole cells and refuses a shifted one', async () => {
-    const l = { id: 'x', values_url: 'x.bin', dtype: 'int16', scale: 0.1, nodata: -1, transform: [20, 0, T[2] + 20, 0, -20, T[5] - 20], width: 2, height: 1 } as unknown as ContractLayer;
-    const to = { transform: T as never, width: 3, height: 2 }, load = () => Promise.resolve(Int16Array.from([15, -1]).buffer), none = () => Promise.resolve(null);
-    const g = [...await readValues(l, to, load, none)];
-    expect(g[4]).toBeCloseTo(1.5); expect(g.filter((v) => !Number.isNaN(v))).toHaveLength(1);
-    await expect(readValues({ ...l, transform: [20, 0, T[2] + 7, 0, -20, T[5]] }, to, load, none)).rejects.toThrow('reference grid');
+  it('keeps the early April series apart, even on the same day', () => {
+    const month = adapt(), april = adapt({ series: 's2_early_april_v1' });
+    expect(april.manifest.dates.map((d) => d.date)).toEqual(EARLY.map(([d]) => d)); expect(layerOf(month, 'ndvi').entries!['2025-04-08'].id).toBe('s2_ndvi_20250408'); expect(layerOf(april, 'ndvi').entries!['2025-04-08'].id).toBe('s2_ndvi_early_20250408');
   });
-  it('ignores source and window suffixes of column names', () => {
-    expect(numOf({ R_120_observed: 7 }, 'r')).toBe(7); expect(numOf({ EI30_observed: 8 }, 'ei30')).toBe(8); expect(layerIdFor('TPI_50m', '')).toBe('tpi');
+  it('reads GeoTIFF values, 16-bit classes and NoData', async () => {
+    const a = adapt(), store = new RasterStore(a.manifest, a.rFactor, () => Promise.reject(new Error('unused')), (p) => { const b = files[p] as Buffer; return decodeValues(new Uint8Array(b).buffer, valueSpec(a.values.get(p)!), a.manifest.grid!); });
+    const [dem, cover, sev] = await Promise.all(['dem', 'land_cover', 'burn_severity'].map((id) => store.grid(id, 'static'))), i = 25 * W + 30;
+    expect(dem[i]).toBe(340); expect(cover[0]).toBe(310); expect(sev[0]).toBeNaN(); expect(dem[0]).toBe(100); expect((await store.inBasin('dem', 'static'))[0]).toBeNaN();
   });
-  it('accepts common spellings', () => {
-    expect([layerIdFor('Delta NDVI', ''), layerIdFor('K', ''), layerIdFor('A', 'A_fixed_R_2025')]).toEqual(['ndvi_anomaly', 'k_factor', 'rusle_a_fixed']);
-    expect([percent(0.98), percent(98)]).toEqual([98, 98]); expect(rowsOf({ date: ['a', 'b'], v: [1, 2] })).toEqual([{ date: 'a', v: 1 }, { date: 'b', v: 2 }]);
-    expect(toAffine([526000, 20, 0, 4040560, 0, -20])).toEqual([20, 0, 526000, 0, -20, 4040560]); expect(toAffine([20, 0, 526000, 0, -20, 4040560])).toEqual([20, 0, 526000, 0, -20, 4040560]);
-    expect(['t/ha/yr', 't ha-1 yr-1', 'Mg ha^-1 yr^-1', 'MJ mm ha-1 h-1 yr-1', 'degree', '1'].map(unitText)).toEqual(['t ha⁻¹ yr⁻¹', 't ha⁻¹ yr⁻¹', 't ha⁻¹ yr⁻¹', 'MJ mm ha⁻¹ h⁻¹ yr⁻¹', '°', '–']);
-    expect(readLegend({ breaks: [0, 5, 10, 25], colors: ['#ffffff', '#ff0000', '#000000'] }).breaks).toEqual([0, 5, 10]);
-    const head = "{'descr': '<f4', 'fortran_order': False, 'shape': (1, 2), }", pad = head.padEnd(118 - 1) + '\n', b = new Uint8Array(128 + 8);
-    b.set([0x93, ...Buffer.from('NUMPY'), 1, 0, 118, 0]); b.set(Buffer.from(pad), 10); b.set(new Uint8Array(Float32Array.from([1, 2]).buffer), 128);
-    expect([...Array.from(readNpy(b.buffer).data)]).toEqual([1, 2]); expect(H).toBe(50);
+  it('refuses a file that contradicts layers.json', async () => {
+    const l = json('manifest/layers.json').layers.find((x: ContractLayer) => x.id === 'dem_20m') as ContractLayer, g = adapt().manifest.grid!, buf = new Uint8Array(files[l.values_url!] as Buffer).buffer;
+    await expect(decodeValues(buf, { ...valueSpec(l), nodata: 0 }, g)).rejects.toThrow('NoData'); await expect(decodeValues(buf, { ...valueSpec(l), width: 9 }, g)).rejects.toThrow('layers.json says'); await expect(decodeValues(buf, { ...valueSpec(l), transform: [20, 0, T[2] + 7, 0, -20, T[5]] }, g)).rejects.toThrow('transform');
+    expect(latticeOffset({ transform: [20, 0, T[2] + 40, 0, -20, T[5] - 20] }, { transform: T })).toEqual([1, 2]); expect(latticeOffset({ transform: [20, 0, T[2] + 7, 0, -20, T[5]] }, { transform: T })).toBeNull();
+  });
+  it('keeps missing rain missing, times unshifted and marks groups', () => {
+    const d = readDaily(json('meteorology/daily.json')); expect(d[10].mm).toBeNull(); expect(d[0].mm).toBe(12);
+    expect(readEvents(json('meteorology/events.json'))!.events[0]).toMatchObject({ start: '2025-07-01T03:10', durationH: 6.5, erosive: true });
+    const g = readGroups([json('timeseries/severity.json'), json('timeseries/forest.json')], { series: 's2_monthly_v1', quality: 'research' })!; expect(g.dates).not.toContain('2025-06-10'); expect(g.groupings.forest.classes.map((c) => c.id)).toEqual([0, 1, 2]);
+  });
+  it('normalises units and log legends', () => {
+    expect(['t ha-1 yr-1', 'MJ mm ha-1 h-1', 't ha-1 (90 d, conditional)', 'degree', 'index', '-'].map(unitText)).toEqual(['t ha⁻¹ yr⁻¹', 'MJ mm ha⁻¹ h⁻¹', 't ha⁻¹ / 90 d', '°', '–', '–']);
+    const l = readLegend({ type: 'continuous', scale: 'log', stops: [{ value: 1, color: '#000000' }, { value: 10, color: '#808080' }, { value: 100, color: '#ffffff' }] }); expect(l.scale).toBe('log'); expect(l.colors![16]).toBe('#808080');
+  });
+  it('hides server paths', () => { const t = JSON.stringify(withoutPaths(json('metadata/methods.json'))); expect(t).toContain('path removed'); expect(t).not.toContain('/data1'); });
+});
+
+describe('method versions', () => {
+  const erosion = (a: ReturnType<typeof adapt>) => a.manifest.layers.filter((l) => l.method && l.group !== 'internal'), aliasOf = (a: ReturnType<typeof adapt>) => a.manifest.layers.find((l) => l.id === 'rusle_a')!;
+  const v11 = async (roles: Record<string, string>, more: (f: Files) => void = () => undefined) => { const f = await makePackage(path.join(dir, 'v11.tar.gz'), (x) => { declareMethods(x, roles); more(x); }); return f; };
+  it('selects no default while no version is primary', () => {
+    const a = adapt(); expect(a.methods.map((m) => [m.id, m.role, m.source])).toEqual([[OLD, 'legacy', 'study-config'], [NEW, 'unresolved', 'study-config']]);
+    expect(a.view.method).toBeNull(); expect(aliasOf(a).asset).toBeUndefined(); expect(aliasOf(a).unavailableReason).toContain('has not been confirmed');
+  });
+  it('takes version, role and coefficients from a v1.1 package before the study configuration', async () => {
+    const a = adapt({}, STUDY, await v11({ [OLD]: 'sensitivity', [NEW]: 'primary' }));
+    expect(a.methods.map((m) => [m.id, m.role, m.source])).toEqual([[NEW, 'primary', 'package'], [OLD, 'sensitivity', 'package']]); expect(a.view.method).toBe(NEW); expect(aliasOf(a).method).toBe(NEW);
+    expect(a.methods[0]).toMatchObject({ alpha: VERSIONS[1].alpha, beta: VERSIONS[1].beta, cFloor: VERSIONS[1].c_floor });
+  });
+  it('does not rank by quality_status', async () => {
+    // The new version is delivered as alternative_version and is still the primary one.
+    const f = await v11({ [OLD]: 'legacy', [NEW]: 'primary' }), a = adapt({}, null, f), l = erosion(a).find((x) => x.method === NEW)!;
+    expect(Object.values(l.entries!).every((e) => e.quality === 'alternative_version')).toBe(true); expect(a.view.method).toBe(NEW);
+    const plain = adapt({}, null); expect(plain.methods.map((m) => [m.id, m.role])).toEqual([['unspecified', 'unresolved']]); expect(plain.view.method).toBeNull();
+  });
+  it('has no default when two versions claim to be primary', async () => expect(adapt({}, STUDY, await v11({ [OLD]: 'primary', [NEW]: 'primary' })).view.method).toBeNull());
+  it('reports layers of one version that disagree', async () => {
+    const f = await v11({ [OLD]: 'legacy', [NEW]: 'primary' }, (x) => edit(x, 'manifest/layers.json', (m: { layers: ContractLayer[] }) => { m.layers.filter((l) => l.method_version === NEW)[0].alpha = 7; })), a = adapt({}, STUDY, f);
+    expect(a.issues[0]).toContain('disagree on alpha'); expect(a.methods.find((m) => m.id === NEW)).toMatchObject({ role: 'unresolved', alpha: null }); expect(a.view.method).toBeNull();
+  });
+  it('never puts two versions into one layer or series', () => {
+    const own = (id: string) => (json('manifest/layers.json').layers as ContractLayer[]).find((l) => l.id === id)!;
+    for (const l of erosion(adapt())) for (const e of Object.values(l.entries!)) expect(VERSIONS.find((v) => v.match.some((p) => own(e.id).id.startsWith(p.replace('*', ''))))!.id, e.id).toBe(l.method);
+    expect(aliasOf(adapt({ method: OLD })).method).toBe(OLD); expect(aliasOf(adapt({ method: NEW })).method).toBe(NEW);
+  });
+  it('gives the scenario table to the version it was calculated with', () => { const f = json('statistics/rusle_scenarios.json'); expect(scenarioMethod(f, json('manifest/layers.json').layers, STUDY)).toBe(OLD); expect(readScenarios(f, OLD)!.rows.filter((r) => r.group === 'all')).toHaveLength(9); });
+  it('leaves indices alone when the version changes', () => { const pick = (m?: string) => adapt({ method: m }).manifest.layers.filter((l) => ['ndvi', 'ndmi', 'nbr'].includes(l.id)); expect(pick(OLD)).toEqual(pick(NEW)); });
+  it('reproduces the delivered soil loss from its factors', async () => {
+    const a = adapt({ method: OLD }), all = json('manifest/layers.json').layers as ContractLayer[], g = (id: string) => { const l = all.find((x) => x.id === id)!; return decodeValues(new Uint8Array(files[l.values_url!] as Buffer).buffer, valueSpec(l), a.manifest.grid!); };
+    const [A, R, K, LS, C] = await Promise.all(['rusle_a_fixed844_post', 'rusle_r_fixed_844', 'rusle_k', 'rusle_ls', 'rusle_c_post'].map(g)); let n = 0;
+    A.forEach((v, i) => { if (Number.isNaN(v)) return; n++; expect(Math.abs((R[i] * K[i] * LS[i] * C[i]) / v - 1)).toBeLessThan(1e-5); }); expect(n).toBeGreaterThan(1000); expect(stats(A)!.min).toBeGreaterThan(0);
+  });
+});
+
+describe('grid cache', () => {
+  const grid = (n: number) => new Float32Array(n);
+  it('downloads once for simultaneous requests and stops only when nobody waits', async () => {
+    const c = new GridCache(); let calls = 0, stopped = false; const load = (s: AbortSignal) => { calls++; s.addEventListener('abort', () => { stopped = true; }); return new Promise<Float32Array>((ok, no) => { const t = setTimeout(() => ok(grid(4)), 30); s.addEventListener('abort', () => { clearTimeout(t); no(new DOMException('x', 'AbortError')); }); }); };
+    const one = new AbortController(), a = c.get('k', load, one.signal), b = c.get('k', load); one.abort(); await a; expect((await b).length).toBe(4); expect(calls).toBe(1); expect(stopped).toBe(false);
+    const two = new AbortController(), d = c.get('z', load, two.signal); two.abort(); await expect(d).rejects.toThrow(); expect(stopped).toBe(true);
   });
 });
 
@@ -131,14 +196,16 @@ describe('private data stays private', () => {
     const no = { methodParameters: false, fixedR: false }, d = { c_factor: { parameters: { alpha: 1 } }, dnbr_offset: 0.1, fixed_r: { value: 1 }, rows: [{ a_fixed_mean: 2, a_mean: 3 }] };
     expect(studyParameters(d, no)).toHaveLength(4); expect(studyParameters(d, { methodParameters: true, fixedR: true })).toEqual([]);
     expect(studyParameters({ layers: [{ offset: 0, scale: 1, alpha: null }] }, no)).toEqual([]);
+    expect(studyParameters({ layers: [{ id: 'rusle_a_90d_x', c_floor: 0.1, R_90_observed: 3 }] }, no)).toHaveLength(3);
   });
   it('keeps parameters out of the public configuration', () => {
     const j = (p: string) => JSON.parse(readFileSync(p, 'utf8'));
     expect(j('config/methods.json').c_factor.parameters).toBeNull(); expect(j('config/methods.json').r_factor.parameters).toBeNull(); expect(j('config/qaqc.json').dnbr.offset).toBeNull(); expect(j('config/fixed_r.json').value).toBeNull();
     expect(j('config/demo/study.json').synthetic).toBe(true);
+    for (const v of j('config/study.example.json').method_versions) for (const k of ['alpha', 'beta', 'c_floor', 'c_max']) expect(v[k]).toBeNull();
   });
   it('detects a private file in a build output', () => {
-    const dist = path.join(dir, 'dist'), no = { productionApproved: false, publishVariables: [], numericValues: false }, yes = { productionApproved: true, publishVariables: ['ndvi'], numericValues: false };
+    const dist = path.join(dir, 'dist'), no = { productionApproved: false, publishVariables: [], numericValues: false }, yes = { productionApproved: true, publishVariables: ['NDVI'], numericValues: false };
     mkdirSync(path.join(dist, 'assets'), { recursive: true }); writeFileSync(path.join(dist, 'assets/a.js'), 'const a = "nothing private here at all, really";');
     expect(findPrivateFiles(dist, [home], no)).toEqual([]);
     cpSync(path.join(home, 'web_dataset/manifest/layers.json'), path.join(dist, 'assets/renamed.txt'));
@@ -146,10 +213,18 @@ describe('private data stays private', () => {
     cpSync(path.join(home, 'web_dataset'), path.join(dist, 'data/production/web_dataset'), { recursive: true });
     expect(findPrivateFiles(dist, [home], no).length).toBeGreaterThan(10);
     const left = findPrivateFiles(dist, [home], yes);
-    expect(left.some((m) => m.includes('ndvi_2025-03-14.png'))).toBe(false); expect(left.some((m) => m.includes('ndvi_2025-03-14.bin'))).toBe(true); expect(left.some((m) => m.includes('rusle_a'))).toBe(true);
+    expect(left.some((m) => m.includes('s2_ndvi_20250314.png'))).toBe(false); expect(left.some((m) => m.includes('s2_ndvi_20250314.tif'))).toBe(true); expect(left.some((m) => m.includes('rusle_a'))).toBe(true);
   });
   it('ignores the private folders in git', () => {
     for (const p of ['data_private/web_dataset/manifest/layers.json', 'data_private/contract/a.json', 'work/x']) expect(execFileSync('git', ['check-ignore', p], { encoding: 'utf8' }).trim()).toBe(p);
     expect(execFileSync('git', ['ls-files', 'data_private', 'work'], { encoding: 'utf8' })).toBe(''); expect(readFileSync('.gitignore', 'utf8')).toContain('data_private/');
+  });
+  it('publishes approved layers without coefficients, remarks or the window length', () => {
+    // The script reads config/publication.json, so it runs in a small copy of the repository.
+    const box = path.join(dir, 'repo'); for (const p of ['config', 'contract', 'scripts']) cpSync(p, path.join(box, p), { recursive: true }); symlinkSync(path.resolve('node_modules'), path.join(box, 'node_modules'));
+    const cfg = path.join(box, 'config/publication.json'), run = (vars: string[]) => { writeFileSync(cfg, JSON.stringify({ ...JSON.parse(readFileSync('config/publication.json', 'utf8')), productionApproved: true, publishVariables: vars })); try { execFileSync('node', ['scripts/data/publish.mjs'], { cwd: box, env: { ...process.env, PRIVATE_DATA_DIR: home }, encoding: 'utf8', stdio: 'pipe' }); return ''; } catch (e) { return String((e as { stderr: string }).stderr); } };
+    script('import', good); expect(run(['NDVI', 'A'])).toBe(''); const root = path.join(box, 'public/data', 'production', 'web_dataset'), list = readFileSync(path.join(root, 'manifest/layers.json'), 'utf8');
+    expect(JSON.parse(list).layers.length).toBeGreaterThan(5); for (const t of ['alpha', 'c_floor', 'quality_notes', '_observed', '.tif"']) expect(list.includes(t), t).toBe(false); expect(readFileSync(path.join(root, 'manifest/dataset.json'), 'utf8')).not.toContain('rolling'); expect(readdirSync(root)).not.toContain('sites');
+    expect(run(['A_dynamic_90d'])).toContain('length of the R window');
   });
 });

@@ -11,6 +11,6 @@ export default defineConfig({
   webServer: [
     { command: 'npm run build && npm run preview -- --port 4173 --strictPort', url: `http://localhost:4173${BASE}`, env: { BASE_PATH: BASE }, reuseExistingServer: !process.env.CI, timeout: 120000 },
     // The dev server with a synthetic contract package stands in for the real private dataset.
-    { command: 'node tests/unit/makePackage.mjs work/e2e/package.tar.gz && node scripts/data/import.mjs work/e2e/package.tar.gz && mkdir -p work/e2e/data_private/config && cp config/demo/study.json work/e2e/data_private/config/study.json && npx vite --port 5174 --strictPort --bypass-lock', url: `http://localhost:5174${BASE}`, env: { BASE_PATH: BASE, PRIVATE_DATA_DIR: 'work/e2e/data_private' }, timeout: 60000 },
+    { command: 'node tests/unit/makePackage.mjs work/e2e/package.tar.gz work/e2e/data_private/config/study.json && node scripts/data/import.mjs work/e2e/package.tar.gz && npx vite --port 5174 --strictPort --bypass-lock', url: `http://localhost:5174${BASE}`, env: { BASE_PATH: BASE, PRIVATE_DATA_DIR: 'work/e2e/data_private' }, timeout: 60000 },
   ],
 });

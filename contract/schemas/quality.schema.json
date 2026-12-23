@@ -1,8 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "quality",
-  "type": [
-    "object",
-    "array"
-  ]
+  "title": "metadata/quality.json",
+  "type": "object",
+  "required": [
+    "layer_validation",
+    "science_checks"
+  ],
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
 }

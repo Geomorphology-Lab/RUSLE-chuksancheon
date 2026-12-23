@@ -1,7 +1,40 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "dataset",
+  "title": "dataset.json",
   "type": "object",
-  "description": "Provisional. Replaced by data_contract_v1 when it is imported.",
-  "additionalProperties": true
+  "required": [
+    "id",
+    "version",
+    "grid",
+    "temporal_coverage",
+    "files"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "grid": {
+      "type": "object",
+      "required": [
+        "crs",
+        "transform",
+        "width",
+        "height",
+        "cell_size_m"
+      ]
+    },
+    "temporal_coverage": {
+      "type": "object"
+    },
+    "files": {
+      "type": "object"
+    },
+    "reference_dates": {
+      "type": "object"
+    }
+  },
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
 }

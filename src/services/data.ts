@@ -2,7 +2,7 @@ import { packageProvider } from './providers/packageProvider';
 import { privateProvider } from './providers/webDatasetProvider';
 import type { DataProvider, Dataset, SourceMode } from './provider';
 
-export type { Dataset, SourceMode } from './provider';
+export type { Dataset, SourceMode, ViewOptions } from './provider';
 
 /** Fixed at build time: demo, production or auto. */
 export const BUILD_MODE = (import.meta.env.VITE_DATA_MODE ?? 'auto') as SourceMode | 'auto';

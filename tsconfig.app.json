@@ -6,5 +6,5 @@
     "types": ["vite/client", "geojson", "node"], "paths": { "@/*": ["./src/*"], "@config/*": ["./config/*"] },
     "tsBuildInfoFile": "./node_modules/.tmp/app.tsbuildinfo"
   },
-  "include": ["src", "tests/unit", "tests/build", "config/*.json"]
+  "include": ["src", "tests/unit", "tests/build", "tests/real", "config/*.json"]
 }

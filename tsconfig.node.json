@@ -3,5 +3,5 @@
     "target": "ES2023", "lib": ["ES2023", "DOM"], "module": "ESNext", "moduleResolution": "bundler", "strict": true, "skipLibCheck": true,
     "noEmit": true, "types": ["node"], "tsBuildInfoFile": "./node_modules/.tmp/node.tsbuildinfo"
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "tests/e2e", "vitest.build.config.ts"]
+  "include": ["vite.config.ts", "playwright.config.ts", "tests/e2e", "vitest.build.config.ts", "vitest.real.config.ts"]
 }

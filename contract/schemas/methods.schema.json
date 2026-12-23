@@ -1,8 +1,24 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "methods",
-  "type": [
-    "object",
-    "array"
-  ]
+  "title": "metadata/methods.json",
+  "type": "object",
+  "required": [
+    "methods"
+  ],
+  "properties": {
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "topic",
+          "description",
+          "code_reference",
+          "status"
+        ]
+      }
+    }
+  },
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
 }

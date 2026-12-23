@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useListedLayers } from '@/components/contract';
 import { useData, useDate } from '@/hooks/data';
 import { useApp } from '@/hooks/store';
 import { useTx } from '@/i18n';
@@ -28,14 +29,15 @@ export function DateSelect() {
   );
 }
 
-export function LayerSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+/** `all` also lists the layers that the method version filter hides, for comparisons. */
+export function LayerSelect({ value, onChange, all = false }: { value: string; onChange: (id: string) => void; all?: boolean }) {
   const tx = useTx();
-  const { manifest } = useData();
+  const { manifest } = useData(), listed = useListedLayers(), layers = all ? manifest.layers : listed;
   return (
     <Field label={tx('Layer', '레이어')}>
       <select className="control" value={value} onChange={(e) => onChange(e.target.value)} data-testid="layer-select">
         {manifest.groups.map((g) => {
-          const items = manifest.layers.filter((l) => l.group === g.id && l.kind !== 'vector');
+          const items = layers.filter((l) => l.group === g.id && l.kind !== 'vector');
           return items.length ? <optgroup key={g.id} label={tx(g.title)}>{items.map((l) => <option key={l.id} value={l.id}>{tx(l.title)}</option>)}</optgroup> : null;
         })}
       </select>

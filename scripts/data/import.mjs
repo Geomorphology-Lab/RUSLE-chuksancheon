@@ -9,7 +9,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameS
 import path from 'node:path';
 import { unzipSync } from 'fflate';
 import * as tar from 'tar';
-import { isInside, privateDir, ROOT, sha256, walk } from './lib.mjs';
+import { isInside, privateDir, readSums, ROOT, sha256, walk } from './lib.mjs';
 import { report, validateDataset } from './validate.mjs';
 
 const fail = (m) => { console.error(m); process.exit(1); };
@@ -20,6 +20,13 @@ const home = privateDir();
 if (isInside(path.join(ROOT, 'public'), home) || isInside(path.join(ROOT, 'dist'), home)) fail('PRIVATE_DATA_DIR must not be inside public/ or dist/');
 
 mkdirSync(home, { recursive: true });
+// The list next to the archive comes with the delivery. The one in data_private/ is kept from an earlier import.
+const digest = sha256(archive), beside = path.join(path.dirname(archive), 'SHA256SUMS'), kept = path.join(home, 'SHA256SUMS'), list = [beside, kept].find((f) => existsSync(f) && readSums(f).has(path.basename(archive)));
+if (list) {
+  if (readSums(list).get(path.basename(archive)) !== digest) fail(`Refused: the SHA-256 of ${path.basename(archive)} differs from SHA256SUMS. Nothing was imported.`);
+  console.log(`SHA-256 of ${path.basename(archive)} matches SHA256SUMS`);
+  if (list !== kept) copyFileSync(list, kept);
+} else console.warn(`  warning  no SHA256SUMS entry for ${path.basename(archive)}, so the archive itself was not verified`);
 const tmp = mkdtempSync(path.join(home, '.import-'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 
@@ -40,7 +47,6 @@ if (/\.zip$/i.test(archive)) {
 
 const files = walk(tmp).filter((f) => !/(^|[\\/])(__MACOSX|\._)/.test(path.relative(tmp, f)));
 const manifest = files.filter((f) => /[\\/]manifest[\\/]dataset\.json$/.test(f)).sort((a, b) => a.length - b.length)[0];
-const digest = sha256(archive);
 
 function swap(from, name) {
   const to = path.join(home, name), old = `${to}.previous`;

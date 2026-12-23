@@ -1,16 +1,16 @@
 /** npm run data:validate [-- <web_dataset folder>] */
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import Ajv from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { datasetDir, FILES, isInside, listOf, privateDir, readJson, REQUIRED, ROOT, sensitive, walk } from './lib.mjs';
+import { datasetDir, FILES, isInside, listOf, privateDir, readJson, readSums, REQUIRED, ROLLING, ROOT, sensitive, sha256, walk } from './lib.mjs';
 
-/** The delivered contract wins over the provisional schemas in contract/schemas. */
+/** The delivered contract wins over the copy in contract/schemas. */
 export function schemaSource() {
   const delivered = path.join(privateDir(), 'contract');
-  const files = walk(delivered).filter((f) => f.endsWith('.json'));
-  return files.length ? { kind: 'delivered', files } : { kind: 'provisional', files: walk(path.join(ROOT, 'contract/schemas')) };
+  const files = walk(delivered).filter((f) => f.endsWith('.schema.json'));
+  return files.length ? { kind: 'delivered', files } : { kind: 'repository', files: walk(path.join(ROOT, 'contract/schemas')) };
 }
 
 function compileSchemas() {
@@ -26,28 +26,43 @@ function compileSchemas() {
   return { ...src, byName, problems };
 }
 
-const BYTES = { uint8: 1, int8: 1, uint16: 2, int16: 2, uint32: 4, int32: 4, float32: 4, float64: 8 };
+const ROLES = ['primary', 'legacy', 'sensitivity', 'unresolved'];
 
 export function validateDataset(root) {
   const errors = [], warnings = [], json = {};
   if (!existsSync(root)) return { errors: [`${root} does not exist. Run: npm run data:import -- <archive>`], warnings, summary: null };
   const schemas = compileSchemas();
   warnings.push(...schemas.problems);
-  if (schemas.kind === 'provisional') warnings.push('data_contract_v1 has not been imported, so the provisional schemas in contract/schemas were used');
+  if (schemas.kind === 'repository') warnings.push('data_contract_v1 has not been imported, so the schemas in contract/schemas were used');
 
-  for (const [rel, name] of Object.entries(FILES)) {
+  const present = walk(root).map((f) => path.relative(root, f).split(path.sep).join('/')), rolling = present.find((f) => ROLLING.test(f));
+  if (!rolling) warnings.push('meteorology/rolling_r_<window>.json is missing');
+  for (const [rel, name] of [...Object.entries(FILES), ...(rolling ? [[rolling, 'meteorology_rolling_r']] : [])]) {
     const file = path.join(root, rel);
     if (!existsSync(file)) { (REQUIRED.includes(rel) ? errors : warnings).push(`${rel} is missing`); continue; }
     try { json[rel] = readJson(file); } catch (e) { errors.push(`${rel} is not valid JSON: ${e.message}`); continue; }
-    const base = path.basename(rel).replace(/\.(geo)?json$/, '');
-    const check = schemas.byName.get(base) ?? schemas.byName.get(name);
-    if (!check) warnings.push(`${rel}: the contract has no schema for this file`);
-    else if (!check(json[rel])) errors.push(...check.errors.slice(0, 8).map((e) => `${rel}${e.instancePath} ${e.message}`));
+    const check = name && schemas.byName.get(name);
+    if (check && !check(json[rel])) errors.push(...check.errors.slice(0, 8).map((e) => `${rel}${e.instancePath} ${e.message}`));
   }
 
-  const layers = listOf(json['manifest/layers.json'], 'layers', 'items', 'data');
+  // The package lists the digest of each of its files.
+  const list = path.join(root, 'SHA256SUMS');
+  let verified = 0;
+  if (existsSync(list)) {
+    const sums = readSums(list);
+    for (const [rel, digest] of sums) {
+      const f = path.resolve(root, rel);
+      if (!isInside(root, f) || !existsSync(f)) errors.push(`SHA256SUMS lists ${rel}, which is not in the package`);
+      else if (sha256(f) !== digest) errors.push(`${rel}: SHA-256 differs from SHA256SUMS`);
+      else verified++;
+    }
+    for (const f of present) if (f !== 'SHA256SUMS' && !sums.has(f)) warnings.push(`${f} is not listed in SHA256SUMS`);
+  } else warnings.push('The package has no SHA256SUMS, so its files were not verified');
+
+  const layers = listOf(json['manifest/layers.json'], 'layers');
   if (json['manifest/layers.json'] && !layers) errors.push('manifest/layers.json: no layer list found');
-  const ids = new Set(), grids = new Map(), legends = new Map();
+  const ids = new Set(), grids = new Map();
+  let unnamed = 0;
   for (const l of layers ?? []) {
     const at = `layer ${l.id}`, bad = (m) => errors.push(`${at}: ${m}`);
     if (ids.has(l.id)) bad('duplicated id');
@@ -58,12 +73,7 @@ export function validateDataset(root) {
       const f = path.resolve(root, l[k]);
       if (!isInside(root, f)) bad(`${k} leaves the package folder`);
       else if (!existsSync(f)) bad(`${k} not found: ${l[k]}`);
-      else if (k === 'values_url' && /\.(bin|raw)$/i.test(f) && l.width && l.height) {
-        const side = existsSync(`${f}.json`) ? readJson(`${f}.json`) : {}, size = BYTES[String(l.dtype ?? side.dtype ?? 'float32').toLowerCase()];
-        if (!l.dtype && !side.dtype) warnings.push(`${at}: dtype is not declared, float32 is assumed`);
-        if (!size) bad(`unknown dtype ${l.dtype ?? side.dtype}`);
-        else if (statSync(f).size !== size * l.width * l.height) bad(`${l[k]} has ${statSync(f).size} bytes, expected ${size * l.width * l.height}`);
-      }
+      else if (k === 'values_url' && !/\.tiff?$/i.test(f)) bad(`${k} is not a GeoTIFF: ${l[k]}`);
     }
     if (!l.image_url && !l.values_url) warnings.push(`${at}: neither image_url nor values_url, so it will be listed as unavailable`);
     if (l.image_url && !l.corners) bad('image_url needs WGS84 corners');
@@ -80,24 +90,27 @@ export function validateDataset(root) {
       if (l.nodata === 0 && !/class|severity|mask|type|cover/i.test(l.variable ?? '')) bad('nodata = 0 cannot be told apart from a measured zero');
     }
     if (/^k(_factor)?$/i.test(l.variable ?? '') && /cover(age)?/i.test(`${l.id} ${l.values_url}`)) bad('looks like K coverage, not the K factor');
-    if (typeof l.valid_fraction === 'number' && l.valid_fraction < 0.7 && l.date) warnings.push(`${at}: valid fraction ${(l.valid_fraction * 100).toFixed(0)}% is below 70%`);
-    if (l.legend && l.date) {
-      const seen = legends.get(l.variable), now = JSON.stringify(l.legend);
-      if (seen && seen !== now) warnings.push(`${at}: legend differs between dates of ${l.variable}; the first one is used for every date`);
-      else legends.set(l.variable, now);
-    }
+    if (l.model_role != null && !ROLES.includes(l.model_role)) bad(`unknown model_role ${l.model_role}`);
+    if (/^(C|A|A_dynamic\w*|A_event|A_ratio|delta_A|persistence_type)$/.test(l.variable) && !(l.method_version && l.model_role)) unnamed++;
   }
+  if (unnamed) warnings.push(`${unnamed} result(s) that depend on the C factor do not state method_version and model_role. They follow method_versions in the private study.json, or are shown as unresolved`);
+  const observations = listOf(json['manifest/observations.json'], 'observations') ?? [], counts = json['manifest/dataset.json']?.counts ?? {}, s2 = counts.sentinel2 ?? {}, ofSeries = (id) => observations.filter((o) => o.series_id === id).length;
+  for (const [what, said, found] of [
+    ['layers', counts.layers, ids.size], ['scene records', s2.n_scene_records, observations.length], ['monthly scenes', s2.n_monthly, ofSeries('s2_monthly_v1')], ['early April scenes', s2.n_early_april, ofSeries('s2_early_april_v1')],
+    ['rain events', json['meteorology/events.json']?.meta?.n_events, listOf(json['meteorology/events.json'], 'data')?.length],
+  ]) if (said !== undefined && said !== found) errors.push(`${what}: the package declares ${said}, found ${found}`);
+  for (const o of observations) for (const id of o.layers ?? []) if (!ids.has(id)) errors.push(`observation ${o.observation_id} refers to the unknown layer ${id}`);
   if (grids.size > 1) warnings.push(`values use ${grids.size} different grids; only grids on the same 20 m lattice can be combined`);
   const secret = Object.entries(json).flatMap(([rel, d]) => sensitive(d).map((m) => `${rel} ${m}`));
   if (secret.length) warnings.push(`${secret.length} sensitive value(s), kept private and refused by data:publish. First: ${secret[0]}`);
-  return { errors: [...new Set(errors)], warnings: [...new Set(warnings)], summary: { layers: layers?.length ?? 0, contract: schemas.kind, files: walk(root).length, sensitive: secret } };
+  return { errors: [...new Set(errors)], warnings: [...new Set(warnings)], summary: { layers: layers?.length ?? 0, contract: schemas.kind, files: present.length, values: (layers ?? []).filter((l) => l.values_url).length, observations: observations.length, verified, sensitive: secret } };
 }
 
 export function report({ errors, warnings, summary }) {
   for (const w of warnings.slice(0, 40)) console.log(`  warning  ${w}`);
   if (warnings.length > 40) console.log(`  … ${warnings.length - 40} more warnings`);
   for (const e of errors.slice(0, 60)) console.error(`  ERROR    ${e}`);
-  if (summary) console.log(`${summary.layers} layers, ${summary.files} files, ${summary.contract} contract: ${errors.length ? `${errors.length} error(s)` : 'valid'}`);
+  if (summary) console.log(`${summary.layers} layers (${summary.values} with values), ${summary.observations} scenes, ${summary.files} files (${summary.verified} verified by SHA-256), ${summary.contract} contract: ${errors.length ? `${errors.length} error(s)` : 'valid'}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

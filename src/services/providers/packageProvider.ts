@@ -1,4 +1,5 @@
 import type { Manifest, EventsFile, GroupsFile, IndicesFile, Provenance, QaFile, RainFile, RFactorFile, SitesFile, SurveyFile } from '@/types/data';
+import { qaqc } from '@/config';
 import { RasterStore } from '@/utils/raster';
 import { get, type DataProvider, type Dataset, type SourceMode } from '../provider';
 import { loadWebDataset } from './webDatasetProvider';
@@ -30,9 +31,12 @@ export function packageProvider(mode: 'demo' | 'production', root: string): Data
         json<EventsFile>('events'), json<RFactorFile>('rFactor'), json<GroupsFile>('groups'), json<SitesFile>('sites'),
         json<SurveyFile>('survey'), json<QaFile>('qa'), json<Provenance>('provenance'),
       ]);
-      const rasters = new RasterStore(m, rFactor, async (p) => (await get(root + p)).arrayBuffer());
-      return { mode, base: root, synthetic: mode === 'demo', manifest: m, rasters, boundary, streams, indices, rain, rainTotals: null, events, rFactor, groups, scenarios: null, sites, survey, qa, provenance, documents: {},
-        study: provenance ? { methods: provenance.methods, qaqc: { dnbr: { reportedOffset: provenance.dnbrOffset }, baseline: { minimumYears: provenance.baselineMinimumYears } } } : null, issues: [] };
+      const rasters = new RasterStore(m, rFactor, async (p, signal) => (await get(root + p, signal)).arrayBuffer());
+      const none = () => Promise.resolve(null);
+      const dataset: Dataset = { mode, key: mode, base: root, synthetic: mode === 'demo', minCoverage: qaqc.minimumValidBasinCoveragePct, manifest: m, rasters, boundary, streams, indices, rain, rainTotals: null, rFactor, sites, survey, qa, provenance, documents: {},
+        study: provenance ? { methods: provenance.methods, qaqc: { dnbr: { reportedOffset: provenance.dnbrOffset }, baseline: { minimumYears: provenance.baselineMinimumYears } } } : null, issues: [],
+        contract: null, lazy: { daily: none, events: () => Promise.resolve(events), groups: () => Promise.resolve(groups), scenarios: none, hourly: none }, withView: () => dataset };
+      return dataset;
     },
   };
 }

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "meteorology/monthly.json",
+  "type": "object",
+  "required": [
+    "meta",
+    "data"
+  ],
+  "properties": {
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "month",
+          "precip_mm",
+          "completeness",
+          "R_EI30",
+          "erosive_events"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}$"
+          }
+        }
+      }
+    }
+  },
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
+}

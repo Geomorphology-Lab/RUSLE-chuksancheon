@@ -12,6 +12,7 @@
     "minimum": 0.6
   },
   "minimumValidBasinCoveragePct": 70,
+  "strictValidBasinCoveragePct": 85,
   "baseline": {
     "startYear": 2019,
     "endYear": 2024,

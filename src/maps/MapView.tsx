@@ -4,13 +4,14 @@ import type { GeoJSONSource, ImageSource, Map as GlMap, StyleSpecification } fro
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { LocateFixed, Minus, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { NearestDate } from '@/components/contract';
 import { useData, useGrid, useLayer } from '@/hooks/data';
 import { useApp } from '@/hooks/store';
 import { useTx } from '@/i18n';
 import type { Dataset } from '@/services/data';
 import { num } from '@/utils/format';
 import { paint } from '@/utils/palette';
-import { cellAt } from '@/utils/raster';
+import { assetKey, cellAt } from '@/utils/raster';
 import { lonLatToUtm } from '@/utils/utm';
 import { displayValue } from './value';
 
@@ -31,6 +32,7 @@ const STYLE: StyleSpecification = {
     { id: 'bg', type: 'background', paint: { 'background-color': '#eef1f2' } },
     { id: 'osm', type: 'raster', source: 'osm', layout: { visibility: 'none' }, paint: { 'raster-saturation': -0.7, 'raster-opacity': 0.75 } },
     { id: 'graticule', type: 'line', source: 'graticule', paint: { 'line-color': '#c6d0d6', 'line-width': 0.7 } },
+    { id: 'streams-area', type: 'fill', source: 'streams', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#1257a0', 'fill-opacity': 0.35 } },
     { id: 'streams', type: 'line', source: 'streams', paint: { 'line-color': '#1257a0', 'line-width': ['+', 0.5, ['*', 0.6, ['coalesce', ['get', 'order'], 1]]] } },
     { id: 'boundary', type: 'line', source: 'boundary', paint: { 'line-color': '#14283b', 'line-width': 1.6 } },
     { id: 'draw-fill', type: 'fill', source: 'draw', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#e0007a', 'fill-opacity': 0.12 } },
@@ -51,7 +53,10 @@ function graticule([w, s, e, n]: number[], step: number): GeoJSON.FeatureCollect
   return { type: 'FeatureCollection', features };
 }
 
+/** Extent of the basin, or of the grid when there is no boundary. */
 function gridBounds(d: Dataset): [number, number, number, number] | null {
+  const rings = (d.boundary?.features ?? []).flatMap((f) => (f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates.flat() : [])).flat();
+  if (rings.length) { const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, y] of rings) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } return b; }
   const c = d.manifest.grid?.corners;
   return c ? [Math.min(c[0][0], c[3][0]), Math.min(c[2][1], c[3][1]), Math.max(c[1][0], c[2][0]), Math.max(c[0][1], c[1][1])] : null;
 }
@@ -99,17 +104,19 @@ export default function MapView({ layerId, date, className = '', fit = 'basin', 
   const [cursor, setCursor] = useState<[number, number] | null>(null);
   const isRaster = layer.kind !== 'vector';
   const available = isRaster && !!values || isRaster && data.rasters.available(layer.id, date);
-  const shown = available || !!layer.asset?.images?.[layer.temporal === 'static' ? 'static' : date];
+  const key = assetKey(layer, date), shown = available || !!layer.asset?.images?.[key];
   const rgb = layer.kind === 'rgb';
   const own = useGrid(isRaster && !rgb && !values ? layer.id : null, date);
   const grid = useMemo(() => (values ? { data: values, error: undefined } : { data: own.data, error: own.error }), [values, own.data, own.error]);
   const filter = filters[layer.id];
   // Packages bring display images. A legend filter needs the numeric values, so it paints them instead.
-  const key = layer.temporal === 'static' ? 'static' : date;
   const ready = values ? undefined : layer.asset?.images?.[key];
   const native = rgb && layer.asset?.dtype === 'image' ? layer.asset.files[key] : undefined;
   const picture = available || ready ? (ready && (!filter || !grid.data) ? ready.file : native) : undefined;
   const spec = data.manifest.grid;
+
+  // A layer that is no longer shown gives its memory back; the date on screen stays cached.
+  useEffect(() => () => data.rasters.release(layer.id, key), [data.rasters, layer.id, key]);
 
   // Callbacks read by the map's long-lived listeners.
   const live = useRef({ drawing, interactive, onReady });
@@ -161,16 +168,19 @@ export default function MapView({ layerId, date, className = '', fit = 'basin', 
     (map.getSource('streams') as GeoJSONSource).setData(data.streams ?? EMPTY);
   }, [map, data]);
 
-  const siteKey = fit === 'sites' ? selected.join() : '';
+  // As text, so that another method version or quality rule of the same basin leaves the view alone.
+  const extent = gridBounds(data)?.join() ?? '';
+  const points = fit === 'sites' ? (data.sites?.sites ?? []).filter((s) => s.lon !== undefined && (!selected.length || selected.includes(s.id))).map((s) => [s.lon!, s.lat!]).flat().join() : '';
   useEffect(() => {
-    if (!map) return;
-    const b = gridBounds(data);
-    const pts = fit === 'sites' ? (data.sites?.sites ?? []).filter((s) => s.lon !== undefined && (!siteKey || siteKey.split(',').includes(s.id))) : [];
-    if (pts.length) {
-      const lon = pts.map((s) => s.lon!), lat = pts.map((s) => s.lat!);
-      map.fitBounds([Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)], { padding: 60, maxZoom: 16.5, duration: 0 });
-    } else if (b) map.fitBounds(b, { padding: 14, duration: 0 });
-  }, [map, data, fit, siteKey]);
+    if (!map || !(points || extent)) return;
+    const pts = points.split(',').map(Number), lon = pts.filter((_, i) => i % 2 === 0), lat = pts.filter((_, i) => i % 2 === 1);
+    const go = () => { if (points) map.fitBounds([Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)], { padding: 60, maxZoom: 16.5, duration: 0 }); else map.fitBounds(extent.split(',').map(Number) as [number, number, number, number], { padding: 14, duration: 0 }); };
+    go();
+    // The panel may still change its height after the map has started. The reader's own zoom or pan ends this.
+    const stop = (e: { originalEvent?: unknown }) => { if (e.originalEvent) map.off('resize', go); };
+    map.on('resize', go); map.on('movestart', stop);
+    return () => { map.off('resize', go); map.off('movestart', stop); };
+  }, [map, extent, points]);
 
   // Raster
   useEffect(() => {
@@ -182,7 +192,7 @@ export default function MapView({ layerId, date, className = '', fit = 'basin', 
     if (src) src.updateImage({ url, coordinates });
     else {
       map.addSource('raster', { type: 'image', url, coordinates });
-      map.addLayer({ id: 'raster', type: 'raster', source: 'raster', paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } }, 'streams');
+      map.addLayer({ id: 'raster', type: 'raster', source: 'raster', paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } }, 'streams-area');
     }
   }, [map, spec, data.base, picture, ready, shown, grid.data, layer, filter]);
 
@@ -190,7 +200,7 @@ export default function MapView({ layerId, date, className = '', fit = 'basin', 
 
   useEffect(() => {
     if (!map) return;
-    for (const [id, on] of [['boundary', overlays.boundary], ['streams', overlays.streams], ['osm', overlays.basemap]] as const)
+    for (const [id, on] of [['boundary', overlays.boundary], ['streams', overlays.streams], ['streams-area', overlays.streams], ['osm', overlays.basemap]] as const)
       map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   }, [map, overlays]);
 
@@ -267,6 +277,8 @@ export default function MapView({ layerId, date, className = '', fit = 'basin', 
         <div role="status" className="absolute left-1/2 top-1/2 max-w-[80%] -translate-x-1/2 -translate-y-1/2 border border-line bg-panel px-4 py-3 text-center">
           <strong className="font-medium">{failed ? tx('This browser cannot display the map (WebGL is off)', 'WebGL을 사용할 수 없어 지도를 표시할 수 없습니다') : tx('Data unavailable', '자료 없음')}</strong>
           {!failed && <p className="text-[12.5px] text-muted">{tx(layer.title)}{layer.temporal === 'dated' && date ? ` · ${date}` : ''}</p>}
+          {!failed && layer.unavailableReason && <p className="text-[12.5px] text-muted">{layer.unavailableReason}</p>}
+          {!failed && layer.entries && layer.temporal === 'dated' && <NearestDate layer={layer} date={date} />}
         </div>
       )}
       {grid.error && <div role="alert" className="absolute inset-x-2 top-2 mr-12 border border-red-700 bg-panel px-3 py-2">{tx('This layer failed to load. Reload the page to try again.', '레이어를 불러오지 못했습니다. 페이지를 새로고침해 주세요.')}</div>}

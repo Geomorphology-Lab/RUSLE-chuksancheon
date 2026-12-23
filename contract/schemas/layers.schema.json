@@ -1,8 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "layers",
-  "anyOf": [
-    {
+  "title": "layers.json",
+  "type": "object",
+  "required": [
+    "meta",
+    "layers"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object"
+    },
+    "layers": {
       "type": "array",
       "items": {
         "type": "object",
@@ -12,13 +20,31 @@
           "name_en",
           "category",
           "variable",
+          "unit",
           "temporal_type",
+          "date",
+          "period_start",
+          "period_end",
+          "image_url",
+          "values_url",
+          "bounds",
+          "corners",
+          "crs",
+          "original_crs",
+          "transform",
+          "width",
+          "height",
+          "nodata",
+          "legend",
+          "valid_fraction",
+          "statistics",
+          "provenance_id",
           "quality_status"
         ],
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[a-z0-9_]+$"
           },
           "name_ko": {
             "type": "string"
@@ -39,14 +65,18 @@
             ]
           },
           "temporal_type": {
-            "type": "string"
+            "enum": [
+              "static",
+              "observation",
+              "period",
+              "climatology"
+            ]
           },
           "date": {
             "type": [
               "string",
               "null"
-            ],
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            ]
           },
           "period_start": {
             "type": [
@@ -60,100 +90,172 @@
               "null"
             ]
           },
-          "image_url": {
+          "series_id": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "kind": {
+            "enum": [
+              "continuous",
+              "categorical",
+              "binary",
+              "rgb"
+            ]
+          },
+          "image_url": {
+            "type": "string",
+            "pattern": "^layers/[a-z0-9_/]+\\.png$"
           },
           "values_url": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "pattern": "^layers/[a-z0-9_/]+\\.tif$"
           },
           "bounds": {
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "corners": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 2,
-                  "maxItems": 2
-                },
-                "minItems": 4,
-                "maxItems": 4,
-                "description": "WGS84 [lon, lat]: top-left, top-right, bottom-right, bottom-left"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "crs": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "original_crs": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "transform": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "number"
             },
-            "minItems": 6
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "corners": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "crs": {
+            "const": "EPSG:3857"
+          },
+          "original_crs": {
+            "const": "EPSG:32652"
+          },
+          "transform": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 6,
+            "maxItems": 6
           },
           "width": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 1
+            "type": "integer"
           },
           "height": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 1
+            "type": "integer"
           },
           "nodata": {
             "type": [
               "number",
-              "string",
               "null"
             ]
           },
           "legend": {
-            "type": [
-              "object",
-              "array",
-              "null"
-            ]
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "continuous",
+                  "categorical",
+                  "rgb"
+                ]
+              },
+              "min": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "scale": {
+                "enum": [
+                  "linear",
+                  "log"
+                ]
+              },
+              "colormap": {
+                "type": "string"
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stops": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "value",
+                    "color"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "number"
+                    },
+                    "color": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "classes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "value",
+                    "label_ko",
+                    "label_en",
+                    "color"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "integer"
+                    },
+                    "label_ko": {
+                      "type": "string"
+                    },
+                    "label_en": {
+                      "type": "string"
+                    },
+                    "color": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "bands": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "valid_fraction": {
-            "type": [
-              "number",
-              "null"
-            ],
+            "type": "number",
             "minimum": 0,
             "maximum": 1
           },
@@ -161,26 +263,185 @@
             "type": [
               "object",
               "null"
-            ]
+            ],
+            "properties": {
+              "valid_pixel_count": {
+                "type": "integer"
+              },
+              "min": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "mean": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "median": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "std": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "statistics_basin": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "valid_pixel_count": {
+                "type": "integer"
+              },
+              "min": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "mean": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "median": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "std": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
           },
           "provenance_id": {
+            "type": "string"
+          },
+          "quality_status": {
+            "enum": [
+              "validated",
+              "validated_low_coverage",
+              "alternative_version"
+            ]
+          },
+          "quality_notes": {
             "type": [
               "string",
               "null"
             ]
           },
-          "quality_status": {
+          "values_format": {
+            "type": "string"
+          },
+          "month": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "method_version": {
             "type": [
               "string",
               "null"
+            ],
+            "description": "v1.1, optional. Identifies the analysis method, for example the C factor coefficients."
+          },
+          "model_role": {
+            "enum": [
+              "primary",
+              "legacy",
+              "sensitivity",
+              "unresolved",
+              null
+            ],
+            "description": "v1.1, optional. Priority of the version in the study. Independent of quality_status."
+          },
+          "alpha": {
+            "type": [
+              "number",
+              "null"
             ]
+          },
+          "beta": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "c_floor": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "c_max": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "method_parameters": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "alpha": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "beta": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "c_floor": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "c_max": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
           }
-        },
-        "additionalProperties": true
+        }
       }
-    },
-    {
-      "type": "object"
     }
-  ]
+  },
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
 }

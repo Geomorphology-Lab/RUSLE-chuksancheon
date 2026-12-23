@@ -31,6 +31,7 @@
 
 @utility num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 @utility control {
+  min-width: 0; max-width: 100%;
   @apply h-8 border border-line bg-panel px-2 text-ink rounded-sm max-w-full hover:border-muted disabled:opacity-45;
 }
 @utility btn {

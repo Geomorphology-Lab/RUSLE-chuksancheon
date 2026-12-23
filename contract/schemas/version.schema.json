@@ -1,8 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "version",
-  "type": [
-    "object",
-    "array"
-  ]
+  "title": "metadata/version.json",
+  "type": "object",
+  "required": [
+    "dataset_version",
+    "pipeline_version",
+    "generated_at"
+  ],
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
 }

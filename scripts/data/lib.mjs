@@ -13,11 +13,13 @@ export const datasetDir = () => path.join(privateDir(), 'web_dataset');
 export const FILES = {
   'manifest/dataset.json': 'dataset', 'manifest/layers.json': 'layers', 'manifest/observations.json': 'observations', 'manifest/availability.json': 'availability',
   'boundaries/watershed.geojson': 'boundary', 'boundaries/streams.geojson': 'boundary',
-  'timeseries/watershed.json': 'watershed', 'timeseries/severity.json': 'severity', 'timeseries/forest.json': 'forest', 'timeseries/terrain.json': 'terrain',
-  'meteorology/daily.json': 'daily', 'meteorology/monthly.json': 'monthly', 'meteorology/events.json': 'events',
+  'timeseries/watershed.json': 'timeseries', 'timeseries/severity.json': 'timeseries', 'timeseries/forest.json': 'timeseries', 'timeseries/terrain.json': 'timeseries',
+  'meteorology/daily.json': 'meteorology_daily', 'meteorology/monthly.json': 'meteorology_monthly', 'meteorology/annual.json': null, 'meteorology/events.json': 'meteorology_events',
   'statistics/summary.json': 'summary', 'statistics/rusle_scenarios.json': 'rusle_scenarios',
   'metadata/methods.json': 'methods', 'metadata/quality.json': 'quality', 'metadata/version.json': 'version',
 };
+/** The window length of this table is a study parameter, so its name is looked up instead of written here. */
+export const ROLLING = /^meteorology\/rolling_r_\w+\.json$/;
 /** Without these there is nothing to show. The others only switch features off. */
 export const REQUIRED = ['manifest/dataset.json', 'manifest/layers.json', 'boundaries/watershed.geojson'];
 
@@ -52,12 +54,13 @@ export function sensitive(node, at = '$', site = false, out = []) {
   return out;
 }
 
-const PARAMETER_KEY = /(^(c_)?(alpha|beta)$|dnbr.*offset|offset.*dnbr|event_?gap|minimum_?(event|15)|energy_?(max|a|b)$|window_?days)/i;
+const PARAMETER_KEY = /(^(c_)?(alpha|beta)$|dnbr.*offset|offset.*dnbr|event_?gap|minimum_?(event|15)|energy_?(max|a|b)$|window_?days|^c_?(floor|max|min)$|^method_parameters$|^R_\d+_observed$)/i;
+const WINDOW_NAME = /(^|[_/])\d{2,3}d([_./]|$)/i;
 const FIXED_R_KEY = /((^|_)r_fixed|fixed_r|(^|_)a_fixed|a_?fixed)/i;
 
 /** Paths of study parameters in published JSON that config/publication.json does not allow. */
 export function studyParameters(node, pub, at = '$', out = []) {
-  if (Array.isArray(node)) node.forEach((v, i) => studyParameters(v, pub, `${at}[${i}]`, out));
+  if (typeof node === 'string') { if (!pub.methodParameters && WINDOW_NAME.test(node)) out.push(`${at}: name with the length of the R window`); } else if (Array.isArray(node)) node.forEach((v, i) => studyParameters(v, pub, `${at}[${i}]`, out));
   else if (node && typeof node === 'object') for (const [k, v] of Object.entries(node)) {
     if (v !== null && !pub.methodParameters && PARAMETER_KEY.test(k)) out.push(`${at}.${k}: study parameter`);
     else if (v !== null && !pub.fixedR && FIXED_R_KEY.test(k)) out.push(`${at}.${k}: fixed R or a value derived from it`);
@@ -93,4 +96,9 @@ export function findPrivateFiles(dist, dirs = [privateDir()], pub = readJson(pat
     }
     return [];
   });
+}
+
+/** Lines of a SHA256SUMS file -> Map(relative path, digest). */
+export function readSums(file) {
+  return new Map(readFileSync(file, 'utf8').split('\n').flatMap((line) => { const m = /^([0-9a-f]{64})\s+\*?(?:\.\/)?(.+?)\s*$/i.exec(line); return m ? [[m[2], m[1].toLowerCase()]] : []; }));
 }

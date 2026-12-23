@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "meteorology/events.json",
+  "type": "object",
+  "required": [
+    "meta",
+    "data"
+  ],
+  "properties": {
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "start_KST",
+          "end_KST",
+          "rain_mm",
+          "I30_mm_h",
+          "EI30",
+          "erosive",
+          "complete"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "pattern": "^aws844_[0-9]{8}T[0-9]{4}$"
+          },
+          "start_KST": {
+            "type": "string"
+          },
+          "end_KST": {
+            "type": "string"
+          },
+          "erosive": {
+            "type": "boolean"
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
+}

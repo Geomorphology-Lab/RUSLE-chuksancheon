@@ -21,7 +21,7 @@ export function Legend({ layer, className = '' }: { layer: Layer; className?: st
     const hidden = f?.hidden?.includes(id) ? f.hidden.filter((x) => x !== id) : [...(f?.hidden ?? []), id];
     setFilter(layer.id, hidden.length ? { hidden } : undefined);
   };
-  const [lo, hi] = layer.domain ?? [0, 1];
+  const [lo, hi] = (layer.domain ?? [0, 1]).map((v) => +v.toPrecision(6));
   const bound = (i: 0 | 1, raw: string) => {
     if (raw === '' || !Number.isFinite(+raw)) return;
     const r: [number, number] = [...(f?.range ?? [lo, hi])];

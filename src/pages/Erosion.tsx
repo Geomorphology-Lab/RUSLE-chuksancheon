@@ -2,15 +2,17 @@ import { useMemo, useState } from 'react';
 import { EChart, type Option } from '@/charts/EChart';
 import { base, legend, padStart, refLine, timeAxis, tipHead, tipRow, tooltip, valueAxis } from '@/charts/theme';
 import { LayerStats, useCsv, useStudyMarks } from '@/components/common';
+import { rText, useListedLayers } from '@/components/contract';
 import { StatsTable } from '@/components/StatsTable';
 import { CsvButton, Field, KeyValue, Loading, Note, PageHead, Panel, Segmented, Unavailable } from '@/components/ui';
-import { qaqc, rusle } from '@/config';
+import { rusle } from '@/config';
 import { useAsync, useData, useDate, useGrid, useLayer } from '@/hooks/data';
 import { useApp } from '@/hooks/store';
 import { useTx } from '@/i18n';
 import { LazyMap } from '@/maps/LazyMap';
 import { Legend } from '@/maps/Legend';
-import type { ConditionKey, Scenario } from '@/types/data';
+import type { ConditionKey } from '@/types/data';
+import { ErosionVersions } from './ErosionVersions';
 import { day, isoDay, num } from '@/utils/format';
 import { breakColors, breakIndex, SERIES } from '@/utils/palette';
 import { pixelAreaHa } from '@/utils/raster';
@@ -21,6 +23,20 @@ type Mode = 'date' | 'fixed';
 const scaled = (s: Stats, r: number): Stats => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === 'n' ? v : v * r])) as unknown as Stats;
 
 export default function Erosion() {
+  const tx = useTx(), contract = useData().contract;
+  if (!contract) return <Calculated />;
+  return (
+    <>
+      <PageHead title={tx('Soil Erosion', '토양침식')} sub={tx('RUSLE estimates, A = R × K × LS × C × P, on the 20 m grid.', '20 m 격자의 RUSLE 추정치, A = R × K × LS × C × P.')} />
+      <ErosionVersions />
+      <Factors />
+      <DeliveredR />
+    </>
+  );
+}
+
+/** Own calculation from the factor grids, for the demo package. */
+function Calculated() {
   const tx = useTx(), d = useData(), [mode, setMode] = useState<Mode>('date'), [cell, setCell] = useState<[ConditionKey, ConditionKey]>(['LATEST', 'LATEST']);
   const fixed = d.rasters.rValue('', 'fixed'), grid = d.manifest.grid, cond = d.manifest.conditions;
   const okC = KEYS.filter((k) => cond[k] && d.rasters.available('c_factor', cond[k]!));
@@ -51,7 +67,7 @@ export default function Erosion() {
         <Panel title={tx('R × C scenarios: mean soil loss', 'R × C 시나리오: 평균 토양유실량')} sub={tx('t ha⁻¹ yr⁻¹, over the pixels that are valid on every C date', 't ha⁻¹ yr⁻¹, 모든 C 시점에서 유효한 공통 픽셀 기준')}
           actions={<CsvButton disabled={!unit.data} onClick={() => csv(`rusle_matrix_${mode === 'fixed' ? 'fixed_R' : 'variable_R'}`, ['R_condition', 'C_condition', 'R_date', 'C_date', 'R', 'matched', 'mean', 'median', 'sd', 'min', 'max', 'p90', 'p95', 'valid_pixels'],
             rows.flatMap((x) => KEYS.map((y) => { const s = at(x, y); return [mode === 'fixed' ? 'FIXED' : x, y, mode === 'fixed' ? '' : cond[x], cond[y], r(x), mode === 'fixed' || x === y ? 'yes' : 'conditional scenario', ...(['mean', 'median', 'sd', 'min', 'max', 'p90', 'p95', 'n'] as const).map((k) => s?.[k])]; })), ['Unit: t ha-1 yr-1. Estimated potential soil loss (RUSLE), not measured.'])} />}>
-          {unit.loading ? <Loading /> : !unit.data ? <Unavailable reason={d.scenarios ? tx('No factor grids were delivered. The delivered scenario statistics are listed below.', '인자 격자가 없습니다. 전달된 시나리오 통계는 아래에 있습니다.') : tx('Needs R, K, LS and C.', 'R, K, LS, C 자료가 필요합니다.')} /> : (
+          {unit.loading ? <Loading /> : !unit.data ? <Unavailable reason={tx('Needs R, K, LS and C.', 'R, K, LS, C 자료가 필요합니다.')} /> : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[30rem] border-separate border-spacing-0.5 text-center" data-testid="matrix">
                 <thead><tr><td />{KEYS.map((k) => <th key={k} scope="col" className="px-1 pb-1 font-medium">C {k}<div className="num text-[11.5px] font-normal text-muted">{cond[k] ?? '–'}</div></th>)}</tr></thead>
@@ -100,7 +116,6 @@ export default function Erosion() {
         <BySeverity values={values} />
         <History />
       </div>
-      {d.scenarios && <Delivered rows={d.scenarios} />}
       <Factors />
       <RInfo />
     </>
@@ -124,7 +139,7 @@ function BySeverity({ values }: { values?: Float32Array }) {
 
 function History() {
   const tx = useTx(), d = useData(), marks = useStudyMarks(), csv = useCsv();
-  const obs = useMemo(() => (d.indices?.observations ?? []).filter((o) => (typeof o.a === 'number' || typeof o.aFixed === 'number') && o.coverage >= qaqc.minimumValidBasinCoveragePct), [d]);
+  const obs = useMemo(() => (d.indices?.observations ?? []).filter((o) => (typeof o.a === 'number' || typeof o.aFixed === 'number') && o.coverage >= d.minCoverage), [d]);
   const names = useMemo(() => [['a', tx('Variable R', '변동 R'), SERIES[0]], ['aFixed', tx('Fixed R', '고정 R'), SERIES[1]]] as const, [tx]);
   const option = useMemo<Option>(() => ({
     ...base, legend: legend(), grid: { left: 50, right: 20, top: 58, bottom: 28 }, xAxis: timeAxis(padStart), yAxis: valueAxis('A (t ha⁻¹ yr⁻¹)', { scale: false }),
@@ -138,19 +153,9 @@ function History() {
   );
 }
 
-function Delivered({ rows }: { rows: Scenario[] }) {
-  const tx = useTx(), cols = ['rValue', 'mean', 'median', 'sd', 'min', 'max', 'p90', 'p95', 'areaHa', 'total'] as const;
-  return (
-    <Panel flush title={tx('Scenario statistics delivered with the data package', '데이터 패키지의 시나리오 통계')} sub={tx('As archived in the study', '연구 보관 결과 그대로')}>
-      <div className="max-h-80 overflow-auto"><table className="data-table text-[13px]"><thead><tr><th>R</th><th>C</th><th>{tx('Mode', '방식')}</th>{cols.map((c) => <th key={c} className="!text-right">{c === 'rValue' ? 'R' : c === 'areaHa' ? 'ha' : c}</th>)}</tr></thead>
-        <tbody>{rows.map((s, i) => <tr key={i}><td>{s.r}</td><td>{s.c}</td><td>{s.rMode ?? '–'}{s.r !== s.c && !/fix/i.test(`${s.rMode} ${s.r}`) ? ` · ${tx('conditional', '조건부')}` : ''}</td>{cols.map((c) => <td key={c} className="n">{num(s[c], c === 'rValue' || c === 'total' ? 0 : 1)}</td>)}</tr>)}</tbody></table></div>
-    </Panel>
-  );
-}
-
 function Factors() {
-  const tx = useTx(), d = useData(), date = useDate(), { layer: current, set } = useApp();
-  const items = d.manifest.layers.filter((l) => l.group === 'erosion'), id = items.some((l) => l.id === current) ? current : 'c_factor', layer = useLayer(id);
+  const tx = useTx(), date = useDate(), { layer: current, set } = useApp(), listed = useListedLayers();
+  const items = listed.filter((l) => l.group === 'erosion'), id = items.some((l) => l.id === current) ? current : (items.find((l) => l.id === 'c_factor') ?? items[0])?.id ?? 'c_factor', layer = useLayer(id);
   return (
     <div className="grid gap-3 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
       <Panel flush title={`${tx('Factor and change maps', '인자 및 변화 지도')}${layer.temporal === 'static' ? '' : ` · ${date}`}`} actions={<Field label={tx('Layer', '레이어')}><select className="control" value={id} onChange={(e) => set({ layer: e.target.value })}>{items.map((l) => <option key={l.id} value={l.id}>{tx(l.title)}</option>)}</select></Field>}>
@@ -158,6 +163,24 @@ function Factors() {
       </Panel>
       <Panel title={tx(layer.title)}><LayerStats id={id} date={date} /><Legend className="mt-3" layer={layer} />{layer.note && <p className="mt-2 text-[12.5px] text-muted">{tx(layer.note)}</p>}</Panel>
     </div>
+  );
+}
+
+/** R of the delivered scenarios. The recomputed fixed R is a check and is not applied anywhere. */
+function DeliveredR() {
+  const tx = useTx(), r = useData().rFactor;
+  return (
+    <Panel flush title={tx('Rainfall erosivity used', '적용한 강우침식능인자')} sub={r?.method ?? undefined}>
+      {!r?.delivered?.length ? <Unavailable /> : (
+        <div className="overflow-x-auto"><table className="data-table text-[13px]" data-testid="r-table">
+          <thead><tr><th>{tx('Layer', '레이어')}</th><th>{tx('R type', 'R 종류')}</th><th className="!text-right">R</th><th>{tx('Unit', '단위')}</th><th>{tx('Period', '산정 기간')}</th></tr></thead>
+          <tbody>
+            {r.delivered.map((x) => <tr key={x.name.en}><td>{tx(x.name)}</td><td>{rText(x.source, tx)}</td><td className="n">{num(x.value, 2)}{x.uniform ? '' : ` (${tx('median', '중앙값')})`}</td><td className="num">{x.unit}</td><td className="num">{x.period ?? '–'}</td></tr>)}
+            {typeof r.fixedCheck === 'number' && <tr className="text-muted"><td>{tx('Fixed R, recomputed', '고정 R 재계산')}</td><td>{tx('Quality check only, not applied', '검증용이며 계산에 사용하지 않음')}</td><td className="n">{num(r.fixedCheck, 2)}</td><td className="num">{r.fixed?.unit}</td><td className="num">{r.fixed?.period ?? '–'}</td></tr>}
+          </tbody>
+        </table></div>
+      )}
+    </Panel>
   );
 }
 

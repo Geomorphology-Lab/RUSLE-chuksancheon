@@ -14,7 +14,7 @@ const files = (d: string): string[] => readdirSync(d, { recursive: true, withFil
 
 beforeAll(async () => {
   const pkg = path.join(dir, 'p.tar.gz');
-  await makePackage(pkg, (f) => { const d = JSON.parse(String(f['manifest/dataset.json'])); d.title = MARK; f['manifest/dataset.json'] = JSON.stringify(d); });
+  await makePackage(pkg, (f) => { const d = JSON.parse(String(f['manifest/dataset.json'])); d.title_en = MARK; f['manifest/dataset.json'] = JSON.stringify(d); });
   mkdirSync(path.join(home, 'config'), { recursive: true }); writeFileSync(path.join(home, 'config/study.json'), JSON.stringify({ methods: { c_factor: { verified: true, evidence: MARK, parameters: { alpha: 9.87654 } } }, fixed_r: { value: 9876.54321, source: MARK } }));
   execFileSync('node', ['scripts/data/import.mjs', pkg], { env, stdio: 'pipe' });
   expect(build(out)).toBe('');
@@ -35,7 +35,7 @@ it('uses the repository sub-path and a 404 page', () => {
 });
 it('fails the build when a private file is copied into public/', () => {
   const pub = path.join(dir, 'public'); // a copy of public/ with one leaked file
-  cpSync('public', pub, { recursive: true }); cpSync(path.join(home, 'web_dataset/layers/static/slope.bin'), path.join(pub, 'data/extra.bin'));
+  cpSync('public', pub, { recursive: true }); cpSync(path.join(home, 'web_dataset/layers/static/slope.tif'), path.join(pub, 'data/extra.tif'));
   const cfg = path.resolve(`node_modules/.leak-${process.pid}.config.mjs`);
   execFileSync('node', ['-e', `require('fs').writeFileSync(${JSON.stringify(cfg)}, ${JSON.stringify(`import { noPrivateInDist } from ${JSON.stringify(path.resolve('scripts/data/vite-private.mjs'))};\nexport default { root: ${JSON.stringify(path.join(dir, 'mini'))}, publicDir: ${JSON.stringify(pub)}, plugins: [noPrivateInDist()] };`)})`]);
   execFileSync('node', ['-e', `const fs=require('fs');fs.mkdirSync(${JSON.stringify(path.join(dir, 'mini'))});fs.writeFileSync(${JSON.stringify(path.join(dir, 'mini/index.html'))},'<p>x</p>')`]);

@@ -1,8 +1,44 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "rusle_scenarios",
-  "type": [
-    "object",
-    "array"
-  ]
+  "title": "statistics/rusle_scenarios.json",
+  "type": "object",
+  "required": [
+    "meta",
+    "data"
+  ],
+  "properties": {
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "scenario",
+          "domain",
+          "variable",
+          "group",
+          "valid_pixel_count",
+          "mean",
+          "median"
+        ],
+        "properties": {
+          "scenario": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "properties": {
+        "method_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "v1.1, optional"
+        }
+      }
+    }
+  },
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
 }

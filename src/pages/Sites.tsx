@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { EChart, type Option } from '@/charts/EChart';
 import { base, legend, MUTED, padStart, refLine, timeAxis, tipHead, tipRow, tooltip, valueAxis } from '@/charts/theme';
-import { useCsv, useStudyMarks } from '@/components/common';
+import { useCsv, useStudyMarks, withGaps } from '@/components/common';
 import { LayerSelect } from '@/components/controls';
 import { CsvButton, Note, PageHead, Panel, Segmented, Unavailable } from '@/components/ui';
 import { project } from '@/config';
@@ -17,7 +17,7 @@ import { SERIES } from '@/utils/palette';
 
 const STATIC = ['dem', 'slope', 'aspect', 'tpi', 'solar', 'dist_stream', 'forest_type', 'dnbr_corrected', 'burn_severity', 'k_factor', 'ls_factor'];
 const DATED = ['ndvi', 'ndmi', 'nbr', 'c_factor', 'rusle_a', 'cumulative_deficit'];
-const MICROBE: Record<string, [string, string]> = { bacteriaShannon: ['Bacteria, Shannon', '세균 Shannon'], fungiShannon: ['Fungi, Shannon', '균류 Shannon'], bacteriaChao1: ['Bacteria, Chao1', '세균 Chao1'], sampledOn: ['Sampled on', '채취일'] };
+const MICROBE: Record<string, [string, string]> = { ASV_richness: ['ASV richness', 'ASV 풍부도'], Shannon_log2: ['Shannon (log₂)', 'Shannon (log₂)'], Faith_PD: ["Faith's PD", 'Faith PD'], bacteriaShannon: ['Bacteria, Shannon', '세균 Shannon'], fungiShannon: ['Fungi, Shannon', '균류 Shannon'], bacteriaChao1: ['Bacteria, Chao1', '세균 Chao1'], sampledOn: ['Sampled on', '채취일'] };
 
 export default function Sites() {
   const tx = useTx(), d = useData(), date = useDate(), { sites: picked, toggleSite, layer: layerId, set } = useApp(), layer = useLayer(layerId);
@@ -36,7 +36,7 @@ export default function Sites() {
         <>
           {d.sites!.coordinatePolicy !== 'exact' && <Note>{d.sites!.coordinatePolicy === 'hidden' ? tx('Site positions are not published.', '지점 위치는 공개하지 않습니다.') : tx('Site positions are generalised to a coarse grid.', '지점 위치는 대략적인 격자로 일반화되었습니다.')}</Note>}
           <div className="grid gap-3 xl:grid-cols-[minmax(0,45fr)_minmax(0,55fr)]">
-            <Panel flush title={tx('Site map', '지점 지도')} sub={tx('Zoomed to the selected sites', '선택 지점으로 확대')} actions={<LayerSelect value={layer.id} onChange={(id) => set({ layer: id })} />}>
+            <Panel flush title={tx('Site map', '지점 지도')} sub={d.sites!.coordinatePolicy === 'exact' ? tx('Zoomed to the selected sites', '선택 지점으로 확대') : undefined} actions={<LayerSelect value={layer.id} onChange={(id) => set({ layer: id })} />}>
               <LazyMap layerId={layer.id} date={date} fit="sites" className="h-[25rem]" /><div className="border-t border-line p-3"><Legend layer={layer} /></div>
             </Panel>
             <SiteSeries sites={shown} color={color} />
@@ -55,9 +55,9 @@ function SiteSeries({ sites, color }: { sites: Site[]; color: (s: Site) => strin
   const dates = useMemo(() => [...new Set(sites.flatMap((s) => Object.keys(s.series[key] ?? {})))].sort(), [sites, key]);
   const option = useMemo<Option>(() => ({
     ...base, legend: legend(), grid: { left: 52, right: 20, top: 58, bottom: 28 }, xAxis: timeAxis(padStart), yAxis: valueAxis(layer.unit && layer.unit !== '–' ? layer.unit : tx(layer.title)),
-    tooltip: { ...tooltip, trigger: 'axis', formatter: (ps: { seriesName: string; value: [number, number]; color: string }[]) => tipHead(isoDay(ps[0].value[0])) + ps.map((p) => tipRow(p.color, p.seriesName, num(p.value[1], layer.digits ?? 3))).join('') },
+    tooltip: { ...tooltip, trigger: 'axis', formatter: (ps: { seriesName: string; value: [number, number | null]; color: string }[]) => tipHead(isoDay(ps[0].value[0])) + ps.filter((p) => p.value[1] !== null).map((p) => tipRow(p.color, p.seriesName, num(p.value[1], layer.digits ?? 3))).join('') },
     series: [
-      ...sites.map((s, i) => ({ type: 'line', name: s.id, color: color(s), symbol: ['circle', 'rect', 'triangle', 'diamond'][i % 4], symbolSize: 6, lineStyle: { width: 2 }, data: Object.entries(s.series[key] ?? {}).filter(([, v]) => v !== null).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [day(k), v]), ...(i ? {} : { markLine: { silent: true, symbol: 'none', data: marks.map((m) => refLine(m.x, m.name)) } }) })),
+      ...sites.map((s, i) => ({ type: 'line', name: s.id, color: color(s), symbol: ['circle', 'rect', 'triangle', 'diamond'][i % 4], symbolSize: 6, lineStyle: { width: 2 }, data: withGaps(Object.entries(s.series[key] ?? {}).filter(([, v]) => v !== null).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]): [number, number | null] => [day(k), v]), 92), ...(i ? {} : { markLine: { silent: true, symbol: 'none', data: marks.map((m) => refLine(m.x, m.name)) } }) })),
       ...(single ? [{ type: 'line', name: tx('Same-month median 2019–2024', '동월 중앙값 2019–2024'), color: MUTED, symbol: 'none', lineStyle: { width: 1.5, type: 'dashed' }, data: dates.map((x) => [day(x), single[x.slice(5, 7)] ?? null]) }] : []),
     ],
   }), [sites, key, layer, marks, color, dates, single, tx]);

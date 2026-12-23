@@ -1,8 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "summary",
-  "type": [
-    "object",
-    "array"
-  ]
+  "title": "statistics/summary.json",
+  "type": "object",
+  "required": [
+    "meta",
+    "basin",
+    "layers"
+  ],
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
 }

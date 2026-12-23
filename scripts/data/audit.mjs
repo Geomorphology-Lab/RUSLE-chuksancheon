@@ -15,7 +15,9 @@ import { privateDir, readJson, ROOT, walk } from './lib.mjs';
 
 const rev = process.argv[2] ?? 'HEAD', git = (...a) => execFileSync('git', a, { cwd: ROOT, maxBuffer: 2 ** 30 });
 const digits = (n) => n.replace(/^-|\./g, '').replace(/^0+/, '').length;
-const numbers = (text) => (text.match(/-?\d+\.\d+/g) ?? []).filter((n) => digits(n) >= 7).map((n) => n.replace('-', ''));
+// Constants such as 1.000001 say nothing about the study: at least three digits must differ from zero.
+const telling = (n) => n.replace(/[-.0]/g, '').length > 2;
+const numbers = (text) => (text.match(/-?\d+\.\d+/g) ?? []).filter((n) => digits(n) >= 7 && telling(n)).map((n) => n.replace('-', ''));
 const TEXT = /\.(csv|json|geojson|txt|md|py)$/i;
 
 const home = privateDir(), own = walk(home).filter((f) => statSync(f).size > 32), copies = new Set(own.map((f) => createHash('sha256').update(readFileSync(f)).digest('hex')));

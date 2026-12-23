@@ -1,23 +1,67 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "observations",
-  "anyOf": [
-    {
+  "title": "observations.json",
+  "type": "object",
+  "required": [
+    "meta",
+    "observations"
+  ],
+  "properties": {
+    "observations": {
       "type": "array",
       "items": {
         "type": "object",
         "required": [
-          "date"
+          "observation_id",
+          "series_id",
+          "period",
+          "observation_date",
+          "image_id",
+          "layers"
         ],
         "properties": {
-          "date": {
+          "observation_id": {
             "type": "string"
+          },
+          "series_id": {
+            "enum": [
+              "s2_monthly_v1",
+              "s2_early_april_v1",
+              "s2_individual_v1"
+            ]
+          },
+          "period": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          },
+          "observation_date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "image_id": {
+            "type": "string"
+          },
+          "basin_valid_fraction_recomputed": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "accepted_primary_0p70": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }
-    },
-    {
-      "type": "object"
     }
-  ]
+  },
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
 }

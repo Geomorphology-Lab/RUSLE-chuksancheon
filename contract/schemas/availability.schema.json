@@ -1,8 +1,50 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "availability",
-  "type": [
-    "object",
-    "array"
-  ]
+  "title": "availability.json",
+  "type": "object",
+  "required": [
+    "categories"
+  ],
+  "properties": {
+    "categories": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "item",
+            "status"
+          ],
+          "properties": {
+            "item": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "available",
+                "derived",
+                "missing",
+                "restricted",
+                "available_in_archive_only"
+              ]
+            },
+            "layer_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "description": "Follows data_contract_v1. The delivered contract in data_private/contract wins when it is installed."
 }
