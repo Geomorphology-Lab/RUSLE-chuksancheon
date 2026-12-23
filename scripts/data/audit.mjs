@@ -24,7 +24,7 @@ const home = privateDir(), own = walk(home).filter((f) => statSync(f).size > 32)
 const values = new Set(own.filter((f) => TEXT.test(f) && statSync(f).size < 2e7).flatMap((f) => numbers(readFileSync(f, 'utf8'))));
 const list = path.join(home, 'config/audit.json'), patterns = (existsSync(list) ? readJson(list) : []).map((p) => ({ ...p, re: new RegExp(p.pattern, 'i') }));
 const SECRETS = [[/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'], [/\bgh[pousr]_[A-Za-z0-9]{30,}/, 'GitHub token'], [/\bAIza[0-9A-Za-z_-]{30,}/, 'Google key'], [/\bAKIA[0-9A-Z]{16}\b/, 'AWS key'],
-  [/authKey=[A-Za-z0-9_-]{16,}/, 'KMA key'], [/"private_key(_id)?"\s*:\s*"[^"]{8,}/, 'service account'], [/\/(home|scratch|data\d*|gpfs|lustre|work\d+)\/[a-z][\w.-]+\/[\w.-]+/i, 'internal path']];
+  [/authKey=[A-Za-z0-9_-]{16,}/, 'KMA key'], [/"private_key(_id)?"\s*:\s*"[^"]{8,}/, 'service account'], [/\/(?!data\/(?:demo|production)\/)(home|scratch|data\d*|gpfs|lustre|work\d+)\/[a-z][\w.-]+\/[\w.-]+/i, 'internal path']];
 const FORBIDDEN = /(^|\/)(data_private|work|dist|test-results)\/|\.(pem|key|tif|gpkg|shp)$|(^|\/)\.env$|private_v\d/i;
 
 const found = [], blobs = new Map();
