@@ -14,6 +14,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { isInside } from '../data/lib.mjs';
+import { CHECK_PAGE, SAMPLE } from './check.mjs';
 import { MIME, privateFile } from '../data/vite-private.mjs';
 
 const derive = promisify(scrypt), pack = promisify(gzip), PACKED = /\.(html|js|css|svg|json|geojson|csv)$/i, KEEP = 64e6, HOURS = 12, TRIES = 5, PAUSE = 60_000, MAX_FORM = 4096, MAX_CLIENTS = 5000;
@@ -99,8 +100,11 @@ export function labServer({ site, auth, allow = [], names, tls, onRefuse = () =>
     if (url === '/login' && req.method === 'POST') return login(req, res);
     if (req.method !== 'GET') return send(res, 405);
     const id = sessionOf(req);
-    if (!id) return url === '/' ? send(res, 200, page()) : send(res, url === '/login' || url === '/logout' ? 303 : 401, '', url === '/login' || url === '/logout' ? { Location: '/' } : {});
+    if (!id) return url === '/' ? send(res, 200, page()) : send(res, ['/login', '/logout', '/check'].includes(url) ? 303 : 401, '', ['/login', '/logout', '/check'].includes(url) ? { Location: '/' } : {});
     if (url === '/logout') { sessions.delete(id); return send(res, 303, '', { Location: '/', 'Set-Cookie': `${cookie}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${tls ? '; Secure' : ''}` }); }
+    if (url === '/check') return send(res, 200, CHECK_PAGE);
+    if (url === '/check/ping') return send(res, 200, 'ok');
+    if (url === '/check/data') return send(res, 200, SAMPLE, { 'Content-Type': 'application/octet-stream', 'Content-Length': SAMPLE.length });
     if (url.startsWith('/private-data/')) {
       const found = privateFile(url.slice('/private-data/'.length));
       return found.file ? file(req, res, found.file, 'no-store') : send(res, found.code, found.body ?? '', { 'Content-Type': 'application/json' });

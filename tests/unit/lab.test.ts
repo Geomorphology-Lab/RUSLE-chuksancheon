@@ -41,6 +41,10 @@ describe('internal lab site', () => {
     expect(r.headers['content-encoding']).toBe('gzip'); expect(Number(r.headers['content-length'])).toBeLessThan(big.length / 10); expect(r.headers['cache-control']).toBe('no-store');
     expect((await ask(port, '/private-data/manifest/big.json', { headers: { cookie: headers.cookie } })).body).toBe(big); expect((await ask(port, '/assets/a.js', { headers })).headers['cache-control']).toContain('immutable');
   });
+  it('has a check page for slow connections, after sign-in only', async () => {
+    const port = await start(); expect((await ask(port, '/check')).code).toBe(303); expect((await ask(port, '/check/data')).code).toBe(401);
+    const headers = { cookie: (await login(port, PASSWORD)).headers['set-cookie']![0].split(';')[0] }; expect((await ask(port, '/check', { headers })).body).toContain('접속 점검'); expect((await ask(port, '/check/data', { headers })).headers['content-length']).toBe('4000000');
+  });
   it('slows down guessing, also when the guesses arrive together', async () => {
     const port = await start(), codes = (await Promise.all(Array.from({ length: 12 }, (_, i) => login(port, `wrong ${i}`)))).map((r) => r.code);
     expect(codes.filter((c) => c === 401)).toHaveLength(5); expect(codes.filter((c) => c === 429)).toHaveLength(7); expect((await login(port, PASSWORD)).code).toBe(429);

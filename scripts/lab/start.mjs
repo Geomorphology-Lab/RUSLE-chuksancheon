@@ -52,5 +52,6 @@ server.listen(port, () => {
   for (const a of own) console.log(`  연구실에서  ${scheme}://${a}:${port}/`);
   if (own.some((a) => !networks(o.allow)(a))) console.log('  이 컴퓨터의 주소는 사설망이 아닙니다. 연구실에서 접속하려면 --allow <연구실 주소 범위>가 필요합니다.');
   console.log('  다른 컴퓨터에서 열었는데 여기에 "첫 접속"이 나오지 않으면 방화벽이 막고 있는 것입니다. README의 "접속이 안 될 때"를 보십시오.');
+  console.log('  다른 컴퓨터에서 느리면 그 컴퓨터에서 로그인한 뒤 주소 끝에 /check 를 붙여 여십시오.');
   if (!tls) console.log('  HTTP로 전송하므로 믿을 수 있는 연구실 망에서만 쓰십시오. 공유기에서 이 포트를 외부로 열지 마십시오.');
 });
