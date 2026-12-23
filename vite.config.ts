@@ -1,4 +1,5 @@
 import { copyFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -27,6 +28,14 @@ function pagesOutput(dataMode: string): Plugin {
   };
 }
 
+/** The lab build can ask for private data, so it must never land in the folder that is published. */
+function labOutput(mode: string): Plugin {
+  return {
+    name: 'lab-output', apply: 'build',
+    configResolved(c) { if (mode === 'lab' && !path.resolve(c.root, c.build.outDir).startsWith(path.resolve(c.root, 'work') + path.sep)) throw new Error('The lab build may only be written to work/'); },
+  };
+}
+
 // Anchored to this folder: a parent folder may be called work, as on GitHub's runners.
 const ROOT = fileURLToPath(new URL('.', import.meta.url)).replace(/\\/g, '/').replace(/\/$/, '').replace(/[()[\]{}!*?+@]/g, '\\$&');
 
@@ -35,8 +44,9 @@ export default defineConfig(({ mode, command }) => {
   const dataMode = env.VITE_DATA_MODE ?? 'auto';
   return {
     base: resolveBase(env),
-    define: { __DEV_SERVER__: JSON.stringify(command === 'serve') },
-    plugins: [react(), tailwindcss(), pagesOutput(dataMode), privateData(), noPrivateInDist()],
+    // The private source exists on the dev server and in the lab build, which may only be written to work/.
+    define: { __PRIVATE_SOURCE__: JSON.stringify(command === 'serve' ? 'computer' : mode === 'lab' ? 'lab' : '') },
+    plugins: [react(), tailwindcss(), pagesOutput(dataMode), labOutput(mode), privateData(), noPrivateInDist()],
     resolve: { alias: { '@config': fileURLToPath(new URL('./config', import.meta.url)), '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     worker: { format: 'es' },
     server: { host: 'localhost', fs: { deny: ['.env', '.env.*', '*.{crt,pem,key}', '**/.git/**', '**/data_private/**', `${ROOT}/work/**`] } },

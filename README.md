@@ -61,8 +61,29 @@ bash pipeline/demo/build.sh
 | 모드 | 내용 |
 |---|---|
 | DEMO DATA | 지어낸 값. 공개 사이트의 기본 |
-| PRIVATE RESEARCH DATA | 실제 자료. localhost에서만 |
+| PRIVATE RESEARCH DATA | 실제 자료. localhost와 연구실 내부용 사이트에서만 |
 | PUBLIC DATA | 공개를 승인한 자료. 현재 없음 |
+
+## 연구실 내부용 사이트
+
+GitHub Pages와 이 저장소는 누구나 볼 수 있으므로 미공개 자료를 넣지 않습니다. 연구실에서 함께 보려면 켜 둘 컴퓨터 한 대에 자료를 설치하고 다음을 실행합니다. 처음 실행할 때 공용 비밀번호를 정합니다.
+
+```bash
+npm run lab
+```
+
+화면에 나온 주소(예: `http://192.168.0.10:8080/`)를 연구실의 다른 컴퓨터에서 엽니다. 비밀번호는 `npm run lab:password`로 바꿉니다.
+
+| 선택 | 쓰임 |
+|---|---|
+| `-- --allow 203.0.113.0/24` | 연구실이 사설망이 아닌 주소를 쓸 때 그 범위를 허용 |
+| `-- --port 9000` | 다른 포트 사용 |
+| `-- --name lab.example.ac.kr` | 숫자 주소 대신 이 이름으로 접속 |
+| `-- --cert <파일> --key <파일>` | HTTPS로 전송 |
+
+- 로그인 전에는 자료와 화면을 보내지 않습니다. 허용한 망 밖의 접속은 거부합니다.
+- 인증서가 없으면 비밀번호와 자료가 암호화되지 않고 전송됩니다. 믿을 수 있는 연구실 망에서만 쓰고, 공유기의 포트 개방이나 외부 터널에 연결하지 않습니다.
+- 내부용 빌드는 `work/lab/`에만 만들어지며 배포되지 않습니다.
 
 ## 구조
 
@@ -71,6 +92,7 @@ src/            화면 (React, TypeScript, MapLibre, ECharts)
 src/services/   자료 제공자: demo / production / private. 화면은 공통 모델만 사용
 pipeline/       Python: 위성, 강수, RUSLE, 내보내기, 검증
 scripts/data/   패키지 설치, 검사, 공개
+scripts/lab/    연구실 내부용 서버
 config/         일반 공식, 품질 기준, 공개 정책, 레이어 목록
 config/demo/    데모용 합성 설정
 public/data/    demo(합성)와 production(현재 비어 있음)

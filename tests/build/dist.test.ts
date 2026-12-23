@@ -33,6 +33,7 @@ it('uses the repository sub-path and a 404 page', () => {
   const html = readFileSync(path.join(out, 'index.html'), 'utf8');
   expect(html).toContain('src="/RUSLE-chuksancheon/assets/'); expect(html).not.toContain('"/chuksancheon/'); expect(readFileSync(path.join(out, '404.html'), 'utf8')).toBe(html);
 });
+it('keeps the internal lab build out of the published folder', () => { expect(build(path.join(dir, 'lab'), ['--mode', 'lab'])).toContain('The lab build may only be written to work/'); expect(existsSync(path.join(dir, 'lab'))).toBe(false); });
 it('fails the build when a private file is copied into public/', () => {
   const pub = path.join(dir, 'public'); // a copy of public/ with one leaked file
   cpSync('public', pub, { recursive: true }); cpSync(path.join(home, 'web_dataset/layers/static/slope.tif'), path.join(pub, 'data/extra.tif'));

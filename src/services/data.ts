@@ -6,13 +6,14 @@ export type { Dataset, SourceMode, ViewOptions } from './provider';
 
 /** Fixed at build time: demo, production or auto. */
 export const BUILD_MODE = (import.meta.env.VITE_DATA_MODE ?? 'auto') as SourceMode | 'auto';
-/** Set in vite.config.ts from the command, because import.meta.env.DEV is also true in a build with NODE_ENV=test. */
-declare const __DEV_SERVER__: boolean;
+/** Set in vite.config.ts: 'computer' on the dev server, 'lab' in the internal build, empty in the public build. */
+declare const __PRIVATE_SOURCE__: 'computer' | 'lab' | '';
+export const LAB = __PRIVATE_SOURCE__ === 'lab';
 const base = import.meta.env.BASE_URL;
 
 /** In order of preference. Mock data and real data never share a provider. */
 const providers: DataProvider[] = [
-  ...(__DEV_SERVER__ ? [privateProvider(`${base}private-data/`)] : []),
+  ...(__PRIVATE_SOURCE__ ? [privateProvider(`${base}private-data/`)] : []),
   packageProvider('production', `${base}data/production/`),
   packageProvider('demo', `${base}data/demo/`),
 ].filter((p) => BUILD_MODE === 'auto' || p.mode === BUILD_MODE);

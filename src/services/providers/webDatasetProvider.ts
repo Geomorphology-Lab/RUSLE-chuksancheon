@@ -66,7 +66,7 @@ export async function loadWebDataset(mode: SourceMode, base: string): Promise<Da
   return build({});
 }
 
-/** Private research data, served by the dev server to localhost only. Never registered in a build. */
+/** Private research data, served by the dev server to localhost and by the lab server after sign-in. Never registered in the public build. */
 export function privateProvider(base: string): DataProvider {
   return {
     mode: 'private',

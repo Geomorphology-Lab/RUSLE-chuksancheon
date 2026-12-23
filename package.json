@@ -20,6 +20,8 @@
     "data:rollback": "node scripts/data/rollback.mjs",
     "data:validate": "node scripts/data/validate.mjs",
     "data:publish": "node scripts/data/publish.mjs",
+    "lab": "node scripts/lab/start.mjs",
+    "lab:password": "node scripts/lab/start.mjs --set-password",
     "test:build": "vitest run --config vitest.build.config.ts",
     "test:real": "vitest run --config vitest.real.config.ts",
     "audit:public": "node scripts/data/audit.mjs"

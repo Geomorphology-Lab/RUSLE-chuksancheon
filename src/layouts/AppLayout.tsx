@@ -8,6 +8,7 @@ import { project } from '@/config';
 import { useData } from '@/hooks/data';
 import { useApp } from '@/hooks/store';
 import { useTx } from '@/i18n';
+import { LAB } from '@/services/data';
 
 const NAV = [
   ['/', LayoutDashboard, 'Overview', '개요'], ['/map', Layers, 'Map Explorer', '지도 탐색'], ['/vegetation', Sprout, 'Vegetation Recovery', '식생 회복'],
@@ -39,7 +40,7 @@ export function AppLayout() {
           </div>
         </div>
         {mode === 'private' && (
-          <div role="note" data-testid="private-banner" className="border-b border-line bg-teal-soft px-3 py-1 text-[13px]"><strong>PRIVATE RESEARCH DATA</strong> {tx('Unpublished. Visible only on this computer and not part of any build.', '미공개 연구자료입니다. 이 컴퓨터에서만 보이며 배포 빌드에 포함되지 않습니다.')}</div>
+          <div role="note" data-testid="private-banner" className="border-b border-line bg-teal-soft px-3 py-1 text-[13px]"><strong>PRIVATE RESEARCH DATA</strong> {LAB ? <>{tx('Unpublished. For members of the lab. Do not pass on screenshots or files.', '미공개 연구자료입니다. 연구실 내부용이며 화면과 파일을 외부에 전달하지 마십시오.')} <a href="/logout" className="ml-1 underline">{tx('Sign out', '로그아웃')}</a></> : tx('Unpublished. Visible only on this computer and not part of any build.', '미공개 연구자료입니다. 이 컴퓨터에서만 보이며 배포 빌드에 포함되지 않습니다.')}</div>
         )}
         {synthetic ? (
           <div role="note" data-testid="demo-banner" className="flex items-center gap-2 border-b border-[#d9b44a] bg-demo px-3 py-1 text-[13px] text-demo-ink">
